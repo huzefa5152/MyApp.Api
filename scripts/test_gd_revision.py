@@ -8,8 +8,10 @@ edits it and uploads it back:
   1. the downloaded sheet reads back as "nothing to change"
   2. a changed line, a new line and a removed line apply in one go, and stock,
      the GD's totals and its lines all follow
-  3. a quantity already sold cannot be revised away, by lowering it or by
-     removing the line; nothing is written when it is refused
+  3. a quantity already sold may be revised below it, or its line removed: the
+     item goes below zero with a warning (FIFO by GD). Where a sale beyond
+     stock is refused (weighted average with the hard block) the revision is
+     refused too, and nothing is written
   4. rows for another GD are ignored; a sheet with none for this GD is refused
   5. a Backfill GD is not revised from a sheet
   6. a user of another company is refused all three routes
@@ -104,6 +106,7 @@ def main():
     company = g.make_company(api, h, f"GD Revision Co {tag}")
     other_co = g.make_company(api, h, f"GD Revision Other {tag}")
     outsider_id = None
+    strict_co = None
     gd = f"REV-{tag}"
     A, B, C, D, E = (f"Rev Valve {tag}", f"Rev Breaker {tag}", f"Rev Valve Part {tag}",
                      f"Rev Machine {tag}", f"Rev Torch {tag}")
@@ -198,7 +201,7 @@ def main():
               (again.get("changed"), again.get("added"), again.get("removed")) == (0, 0, 0),
               f"http {r.status_code} {again.get('changed')}/{again.get('added')}/{again.get('removed')} {again.get('blockingErrors')}")
 
-        print("\n-- 3. A quantity already sold cannot be revised away --")
+        print("\n-- 3. A quantity already sold may be revised below it (FIFO by GD): stock goes below zero --")
         b_item = on_hand(api, h, company, B)["itemTypeId"]
         adj = requests.post(f"{api}/stock/adjust", headers=h, timeout=60, json={
             "companyId": company, "itemTypeId": b_item, "mode": "delta", "delta": -40,
@@ -210,33 +213,74 @@ def main():
         ws.cell(rows_of(ws)[B], COL["qty"], 30)
         r = preview(api, h, cid, sheet_bytes(wb))
         p = r.json() if r.ok else {}
-        check("revising it to 30 is blocked, and the message names the item",
-              r.ok and any(B in e for e in p.get("blockingErrors", [])), f"{p.get('blockingErrors')}")
+        check("revising it to 30 is not blocked, and a warning names the item",
+              r.ok and not p.get("blockingErrors") and any(B in w for w in p.get("warnings", [])),
+              f"{p.get('blockingErrors')} {p.get('warnings')}")
         r = commit(api, h, cid, p)
-        check("applying it is refused", r.status_code == 400, f"http {r.status_code}: {r.text[:200]}")
-        check("and nothing moved", close(on_hand(api, h, company, B).get("onHand"), 10), f"{on_hand(api, h, company, B)}")
-
-        r, wb = download(api, h, cid)
-        ws = wb.worksheets[0]
-        ws.delete_rows(rows_of(ws)[B])
-        r = preview(api, h, cid, sheet_bytes(wb))
-        p = r.json() if r.ok else {}
-        check("removing the line is blocked too",
-              r.ok and any(B in e for e in p.get("blockingErrors", [])), f"{p.get('blockingErrors')}")
-        check("and refused on apply", commit(api, h, cid, p).status_code == 400, "applied")
-        check("the GD still has the line",
-              B in [l["descriptionOnSheet"] for l in g.get_consignment(api, h, cid).json()["lines"]], "line gone")
+        check("it applies, leaving 10 below zero", r.ok and close(on_hand(api, h, company, B).get("onHand"), -10),
+              f"http {r.status_code}: {r.text[:200]} {on_hand(api, h, company, B)}")
 
         r, wb = download(api, h, cid)
         ws = wb.worksheets[0]
         ws.cell(rows_of(ws)[B], COL["qty"], 45)
         r = preview(api, h, cid, sheet_bytes(wb))
         p = r.json() if r.ok else {}
-        check("revising it to 45 (above the 40 sold) is allowed", r.ok and not p.get("blockingErrors"),
-              f"{p.get('blockingErrors')}")
+        check("revising it back up to 45 has no warning for it",
+              r.ok and not p.get("blockingErrors") and not any(B in w for w in p.get("warnings", [])),
+              f"{p.get('blockingErrors')} {p.get('warnings')}")
         r = commit(api, h, cid, p)
         check("and applies, leaving 5 on hand", r.ok and close(on_hand(api, h, company, B).get("onHand"), 5),
               f"http {r.status_code}: {r.text[:200]} {on_hand(api, h, company, B)}")
+
+        r, wb = download(api, h, cid)
+        ws = wb.worksheets[0]
+        ws.delete_rows(rows_of(ws)[B])
+        r = preview(api, h, cid, sheet_bytes(wb))
+        p = r.json() if r.ok else {}
+        check("removing the sold line is warned, not blocked",
+              r.ok and not p.get("blockingErrors") and any(B in w for w in p.get("warnings", [])),
+              f"{p.get('blockingErrors')} {p.get('warnings')}")
+        r = commit(api, h, cid, p)
+        check("it applies, leaving the 40 sold below zero",
+              r.ok and close(on_hand(api, h, company, B).get("onHand"), -40),
+              f"http {r.status_code}: {r.text[:200]} {on_hand(api, h, company, B)}")
+        check("the GD no longer has the line",
+              B not in [l["descriptionOnSheet"] for l in g.get_consignment(api, h, cid).json()["lines"]], "line kept")
+
+        print("\n-- 3b. Where a sale beyond stock is refused, so is the revision --")
+        rc = requests.post(f"{api}/companies", headers=h, timeout=60, json={
+            "name": f"GD Revision Strict {tag}", "brandName": "GDCOST", "fullAddress": "1 Test Street",
+            "phone": "021-0000000", "ntn": "1234567-8",
+            "startingChallanNumber": 1, "startingInvoiceNumber": 1,
+            "startingSalesQuoteNumber": 1, "startingSalesOrderNumber": 1,
+            "inventoryTrackingEnabled": True, "stockGuardHardBlock": True})
+        strict_co = rc.json()["id"] if rc.ok else None
+        rm = requests.put(f"{api}/stock/company/{strict_co}/costing-method", headers=h, timeout=60,
+                          json={"method": "WeightedAverage"})
+        S, s_gd = f"Rev Strict {tag}", f"REVS-{tag}"
+        pv = g.gd_preview(api, h, strict_co, g.build_sheet(g.BASE_HEADINGS, [
+            g.row_cells(g.BASE_COLS, s_gd, "8536.1010", desc=S, qty=50, assessed=20000, st=18, ast=3, it=6)]),
+            g.GD_MAPPING, mode="new-arrivals")
+        r = g.commit_preview(api, h, strict_co, pv.json(), "new-arrivals") if pv.ok else pv
+        co_now = requests.get(f"{api}/companies/{strict_co}", headers=h, timeout=60).json()
+        if check("setup: a weighted-average company that refuses sales beyond stock has a GD",
+                 rm.ok and r.ok and co_now.get("stockBlocksSale") is True,
+                 f"method {rm.status_code}, gd {r.status_code}: {r.text[:200]}, blocks={co_now.get('stockBlocksSale')}"):
+            sid = g.find_consignment_id(api, h, strict_co, s_gd)
+            s_item = on_hand(api, h, strict_co, S)["itemTypeId"]
+            requests.post(f"{api}/stock/adjust", headers=h, timeout=60, json={
+                "companyId": strict_co, "itemTypeId": s_item, "mode": "delta", "delta": -40,
+                "movementDate": "2026-07-20", "notes": "left the store"})
+            r, wb = download(api, h, sid)
+            ws = wb.worksheets[0]
+            ws.cell(rows_of(ws)[S], COL["qty"], 30)
+            r = preview(api, h, sid, sheet_bytes(wb))
+            p = r.json() if r.ok else {}
+            check("revising below what was sold is blocked, and the message names the item",
+                  r.ok and any(S in e for e in p.get("blockingErrors", [])), f"{p.get('blockingErrors')}")
+            check("applying it is refused", commit(api, h, sid, p).status_code == 400, "applied")
+            check("and nothing moved", close(on_hand(api, h, strict_co, S).get("onHand"), 10),
+                  f"{on_hand(api, h, strict_co, S)}")
 
         print("\n-- 4. Rows for another GD, and a sheet with none for this one --")
         r, wb = download(api, h, cid)
@@ -297,7 +341,7 @@ def main():
         if not args.keep:
             if outsider_id:
                 requests.delete(f"{api}/users/{outsider_id}", headers=h, timeout=30)
-            for co in (company, other_co):
+            for co in filter(None, (company, other_co, strict_co)):
                 requests.delete(f"{api}/companies/{co}", headers=h, timeout=300)
             for iid in set(g.CREATED_ITEM_TYPE_IDS):
                 try:

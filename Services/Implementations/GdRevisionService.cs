@@ -277,8 +277,11 @@ namespace MyApp.Api.Services.Implementations
                 });
             }
 
-            // Nothing may end up holding less than nothing: what the revised GD
-            // brings of an item, against what has already left.
+            // What the revised GD brings of an item, against what has already
+            // left. Where a sale beyond stock is refused the revision is too;
+            // elsewhere the item goes below zero, as it does when it is sold
+            // before its GD lands, and the plan says so.
+            var blocks = await BlocksBelowZeroAsync(consignment.CompanyId);
             var held = await HeldAsync(consignment.CompanyId, itemIds);
             foreach (var itemId in itemIds)
             {
@@ -288,6 +291,14 @@ namespace MyApp.Api.Services.Implementations
                         ? n.Quantity : 0m);
                 var holding = held.GetValueOrDefault(itemId);
                 if (holding + after - before >= -Epsilon) continue;
+                if (!blocks)
+                {
+                    preview.Warnings.Add(
+                        $"\"{Item(itemId)}\": this GD brought in {before:0.####} and the revised sheet brings {after:0.####}, "
+                        + $"but only {holding:0.####} is still held. Its stock will show {holding + after - before:0.####} "
+                        + "until more of it arrives.");
+                    continue;
+                }
                 var message =
                     $"\"{Item(itemId)}\": this GD brought in {before:0.####} and the revised sheet brings {after:0.####}, "
                     + $"but only {holding:0.####} is still held. {before - after - holding:0.####} of it has already been sold or moved, "
@@ -313,6 +324,13 @@ namespace MyApp.Api.Services.Implementations
             if (changed.Count + added.Count + removed.Count == 0 && preview.BlockingErrors.Count == 0)
                 preview.Warnings.Add("The sheet matches the recorded GD. There is nothing to change.");
             return Done();
+        }
+
+        /// <summary>Whether this company refuses stock going below zero: the sale rule, read here too.</summary>
+        private async Task<bool> BlocksBelowZeroAsync(int companyId)
+        {
+            var company = await _db.Companies.AsNoTracking().FirstAsync(c => c.Id == companyId);
+            return StockCostingMethod.BlocksSaleBeyondStock(company, await StockCostingMethod.IsGdFifoAsync(_db, companyId));
         }
 
         /// <summary>What the company holds of each item now: opening balances plus every movement.</summary>
@@ -420,8 +438,9 @@ namespace MyApp.Api.Services.Implementations
                 // The last word, from the rows as they now are.
                 var touched = plan.Changed.Select(p => p.Old.ItemTypeId).Concat(plan.Removed.Select(l => l.ItemTypeId))
                     .Where(i => i.HasValue).Select(i => i!.Value).Distinct().ToList();
+                var blocks = await BlocksBelowZeroAsync(companyId);
                 foreach (var (itemId, qty) in await HeldAsync(companyId, touched))
-                    if (qty < -Epsilon)
+                    if (blocks && qty < -Epsilon)
                     {
                         var name = await _db.ItemTypes.Where(i => i.Id == itemId).Select(i => i.Name).FirstOrDefaultAsync();
                         throw new InvalidOperationException(

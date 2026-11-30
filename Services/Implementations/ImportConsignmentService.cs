@@ -581,7 +581,8 @@ namespace MyApp.Api.Services.Implementations
                 StockMovement? arrival = line.StockMovementId is int mid
                     ? await _db.StockMovements.FirstOrDefaultAsync(m => m.Id == mid)
                     : null;
-                if (arrival != null && deltaQty < 0m)
+                // A revision judges the item across the whole GD (GdRevisionService).
+                if (arrival != null && deltaQty < 0m && !partOfRevision)
                 {
                     var opening = await _db.OpeningStockBalances
                         .Where(o => o.CompanyId == companyId && o.ItemTypeId == arrival.ItemTypeId)

@@ -124,7 +124,7 @@ namespace MyApp.Api.Controllers
                         sellingValue = MoneyProp, descriptionOnSheet = Str(500), idempotencyKey = IdemProp,
                     }, "companyId", "gdId", "lineId", "reason"),
                     Build: BuildGdLineCorrectionAsync, PerHour: 20, Noun: "GD line corrections"),
-                new("prepare_gd_revision", "Prepare revising a recorded GD in one go: send the WHOLE GD as it should now read (lines as for prepare_gd_costing). Each line is matched to a recorded line and corrected, or added as new; a recorded line you leave out is removed. Refused if an item would end up holding less than what has already been sold. New Arrivals GDs only; a reason is required.",
+                new("prepare_gd_revision", "Prepare revising a recorded GD in one go: send the WHOLE GD as it should now read (lines as for prepare_gd_costing). Each line is matched to a recorded line and corrected, or added as new; a recorded line you leave out is removed. An item cut below what has already been sold goes below zero with a warning (FIFO by GD); it is refused only where the company refuses sales beyond stock. New Arrivals GDs only; a reason is required.",
                     Obj(new
                     {
                         companyId = CompanyProp, gdId = Int("From search_gds or get_gd."), reason = Str(300),

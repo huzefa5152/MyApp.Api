@@ -2017,17 +2017,22 @@ sheet** on every New Arrivals GD, and MCP has `prepare_gd_revision`.
   removed lines lose their arrival movement. The GD's entry is withdrawn and
   re-posted ONCE, and the monthly stock relief recomputed once, at the end.
   Never add a second place that writes a GD line.
-- **Nothing ends up holding less than nothing.** Per item, what the revised GD
-  brings must cover what has already left. A quantity cut below what was sold,
-  or a sold line removed, blocks the WHOLE revision and names the item and the
-  figures. Filed invoices are never touched.
+- **A revision follows the sale rule on stock below zero** (2026-11-30,
+  maintainer's decision; until then it was always refused). Per item, what the
+  revised GD brings is set against what has already left. Where a sale beyond
+  stock is not refused (`StockCostingMethod.BlocksSaleBeyondStock` is false:
+  every FIFO-by-GD company), a quantity cut below what was sold, or a sold line
+  removed, applies and the item shows below zero; the plan carries a warning
+  naming the item and the figure. Where it is refused (weighted average with
+  the hard block) it blocks the WHOLE revision as before. The single-line
+  correction still refuses. Filed invoices are never touched.
 - **Scope, on purpose:** New Arrivals GDs only (a Backfill GD priced stock that
   was already held; its lines are corrected singly), and a GD with charges is
   refused until they are removed (they are spread by assessed value). Rows for
   another GD are ignored with a warning.
 - Routes take the company from the STORED consignment; preview and apply need
   `importcosting.sheet.run`, the sheet `importcosting.consignments.view`.
-- Suites: `scripts/test_gd_revision.py` (45), `test_mcp_writes.py` (4 cases),
+- Suites: `scripts/test_gd_revision.py` (48), `test_mcp_writes.py` (4 cases),
   `test_tenant_isolation.py` suite 19 (2 probes).
 
 ### 5c. Customer Portal — the only anonymous surface
@@ -2548,7 +2553,7 @@ them can be resolved from FBR.
 | One Invoices screen: descriptions, new items on save, stock guard, MCP prepare_bill, retired Bill print type | `python scripts/test_importer_invoice_screen.py --base <url>` | `56/56 importer invoice screen checks passed` |
 | Invoice screen decisions (offline): description fill, stock before save, card/table actions, FBR chip | `node scripts/test_invoice_screen.mjs` | `51/51 checks passed` |
 | GD costing import: line rules on both paths, leave-out, choose item, file identity | `python scripts/test_gd_import_costing.py`; `node scripts/test_gd_costing_entry.mjs`; `cd scripts/gd_costing_harness && dotnet run -c Release` | `476 passed, 0 failed`; `54/54 checks passed`; `145 checks, 0 failed` |
-| Revise a recorded GD from one sheet: round trip, changed / new / removed together, sold quantity cannot be revised away, Backfill refused, other company refused | `python scripts/test_gd_revision.py --base <url>` | `45 passed, 0 failed` |
+| Revise a recorded GD from one sheet: round trip, changed / new / removed together, a quantity cut below what was sold goes below zero with a warning (refused where sales beyond stock are refused), Backfill refused, other company refused | `python scripts/test_gd_revision.py --base <url>` | `48 passed, 0 failed` |
 | Invoice Sales Detail: periods, filters, Excel = screen, Excel format pinned, access | `python scripts/test_invoice_sales_detail.py` (add `--db "<conn>"` for the FBR-submitted cases); `node scripts/test_invoice_sales_detail.mjs` | `64/64 checks passed` (with `--db`; 61 + 3 skipped without); `45/45 checks passed` |
 | FIFO by GD (claimed first, never blocks, WA unchanged) | `cd scripts/stock_fifo_harness && dotnet run -c Release`; `python scripts/test_stock_fifo.py`; `node scripts/test_fifo_pricing.mjs` | `248 checks, 0 failed`; `95/95 checks passed`; `26/26 checks passed` |
 | Import Tax Desk (register, input-tax worksheet, tie-out) | `python scripts/test_import_tax_desk.py` | `27/27 checks passed` |
