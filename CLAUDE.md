@@ -459,6 +459,7 @@ working rule for every agent on this branch:
 | FBR purchase import creates one supplier per seller, even with many invoices from a new seller in one file | `python scripts/test_fbr_import_supplier_reuse.py --base <url>` | `10/10 FBR import supplier reuse checks passed` |
 | Stock item-type reflow **(hard pre-push gate — see box above)** | `python scripts/test_stock_itemtype_reflow.py` | `all checks passed` (currently `250/250`) |
 | PDF export pagination | `python scripts/test_pdf_pagination.py` | `all checks passed` (230 cases) |
+| Print templates: `(or ...)` checks every condition, not just the first two (offline) | `cd myapp-frontend && node scripts/test-template-or-helper.mjs` | `5/5 checks passed` |
 | PO parser corpus (offline) | `cd scripts/po_parser_harness && dotnet run -c Release` | `ALL REGRESSION CORPORA PASSED` |
 | PO parser vs prod PDFs (read-only) | `python scripts/po_parser_prod_regression.py` (see guide) | `REGRESSIONS 0` |
 | Company stamps: replace keeps the merge field and templates, every stamp action over MCP, refusals, image never echoed or logged, cross-company ids at prepare and commit | `python scripts/test_stamp_operations.py --base <url>` | `69/69 stamp operation checks passed` |

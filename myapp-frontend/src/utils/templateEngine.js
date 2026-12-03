@@ -130,7 +130,10 @@ Handlebars.registerHelper("math", (a, op, b) => {
 
 Handlebars.registerHelper("gt", (a, b) => Number(a) > Number(b));
 Handlebars.registerHelper("eq", (a, b) => a === b);
-Handlebars.registerHelper("or", (a, b) => a || b);
+// Any number of conditions: (or a b c d). Handlebars passes its options object
+// last, so it is dropped. Taking (a, b) only checked the first two, and a
+// template listing two customers by NTN and name never matched the second.
+Handlebars.registerHelper("or", (...args) => args.slice(0, -1).reduce((x, y) => x || y));
 
 Handlebars.registerHelper("uniqueTypes", (items) => {
   const names = [...new Set((items || []).map((i) => i.itemTypeName).filter(Boolean))];
