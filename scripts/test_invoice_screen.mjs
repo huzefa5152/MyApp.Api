@@ -365,6 +365,12 @@ check("a manually filed invoice keeps Edit, offers no credit note or correction"
       !k.includes("void"),
   );
 });
+check("a manually filed invoice offers Delete; an FBR-filed one does not", () => {
+  assert.ok(keys(manual, ctx()).includes("delete"));
+  assert.ok(!keys(manual, ctx({ perms: { ...all, canDelete: false } })).includes("delete"));
+  assert.ok(!keys({ ...manual, isCancelled: true }, ctx()).includes("delete"));
+  assert.ok(!keys(filed, ctx()).includes("delete"));
+});
 check("a manually filed invoice says where it was filed", () =>
   assert.match(statusReason(manual), /by hand on FBR's portal as ABC-1/),
 );

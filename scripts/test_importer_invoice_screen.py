@@ -420,6 +420,10 @@ def suite_filed_manually(base, token):
     st, body = http("POST", f"/api/fbr/{inv['id']}/reset-submission", base, token=token,
                     body={"mode": "recordManual", "manualFbrInvoiceNumber": "PORTAL-8", "reason": "again"})
     check("it cannot be recorded twice", st == 400, f"{st} {body}")
+    held = on_hand()
+    st, body = http("DELETE", f"/api/invoices/{inv['id']}", base, token=token)
+    check("a manually filed invoice can be deleted", st == 200, f"{st} {body}")
+    check("deleting it puts its goods back in stock", held is not None and on_hand() == held + 2, (held, on_hand()))
 
     # The operator chooses, per HS code, whether a hand-filed invoice's goods leave stock.
     st, it2 = http("POST", f"/api/itemtypes?companyId={co['id']}", base, token=token, body={

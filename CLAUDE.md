@@ -1866,6 +1866,10 @@ string. Importers never adjust quantity or item type for FBR, so:
   goods out again; codes not on the invoice are refused). Such a bill stays
   editable (`IsInvoiceEditable`), so the screen shows Edit; it gets no credit
   note or correction, because a note is filed against an IRN it does not have.
+  It may also be DELETED (2026-12-03): `DeleteAsync` refuses `Submitted` only
+  when not `FbrFiledManually`, and the screen offers Delete on the same test.
+  Deleting reverses its stock and ledger; withdrawing the portal filing is the
+  operator's.
 - **Filed by hand, chosen on the New invoice forms** (2026-10-29): both create
   forms (from challans, without) show "Already filed on FBR's portal?" to
   holders of `invoices.fbr.reset` when FBR is on. `manualFbrFiling` on the create

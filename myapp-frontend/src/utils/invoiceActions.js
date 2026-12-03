@@ -215,13 +215,17 @@ export function buildInvoiceActions(inv, ctx) {
       danger: true,
       title: `Cancel this unfiled ${doc}. Its number is kept; stock returns and its challans can be billed again.`,
     });
-  if (p.canDelete && !filed && live)
+  // A bill filed by hand has nothing of ours at FBR, so it deletes like an
+  // unfiled one (the server allows it too).
+  if (p.canDelete && (!filed || !!inv.fbrFiledManually) && live)
     add({
       key: "delete",
       label: "Delete",
       group: "danger",
       danger: true,
-      title: `Remove this unfiled ${doc} for good. Stock and the ledger are reversed; its number leaves a gap.`,
+      title: inv.fbrFiledManually
+        ? `Remove this ${doc} for good. Stock and the ledger are reversed. It was filed by hand on FBR's portal: withdraw it there yourself.`
+        : `Remove this unfiled ${doc} for good. Stock and the ledger are reversed; its number leaves a gap.`,
     });
   return a;
 }

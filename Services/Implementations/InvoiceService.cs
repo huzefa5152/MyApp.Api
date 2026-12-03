@@ -3113,8 +3113,11 @@ namespace MyApp.Api.Services.Implementations
 
             // Cannot delete FBR-submitted invoices — they're filed at FBR (with
             // an IRN) and FBR has no delete; the correct reversal is a Credit
-            // Note. (For FBR-off companies this never triggers.)
-            if (invoice.FbrStatus == "Submitted")
+            // Note. (For FBR-off companies this never triggers.) A bill filed BY
+            // HAND on FBR's portal is the exception: nothing of ours is at FBR
+            // (no IRN), so it may be deleted like an unfiled bill, and its stock
+            // comes back with it. Withdrawing the portal filing is the operator's.
+            if (invoice.FbrStatus == "Submitted" && !invoice.FbrFiledManually)
                 throw new InvalidOperationException("Cannot delete a bill that has been submitted to FBR — reverse it with a Credit Note instead.");
 
             // 2026-07-14: the "only the latest bill can be deleted" rule was
