@@ -306,6 +306,7 @@ Publish output optimized from 79 MB to 37 MB via:
 
 ## Changelog
 
+- **2026-12-04:** Fixed: a partial credit note was refused when the return did not land exactly on the consultant's filed rate. Four lines filed as one row of 19 KG for 7,980 (420 per KG) could not take back a 720.00 line, because 1.7143 KG at 420 is 720.01. A difference of one paisa from that rounding is now accepted, and the note keeps the returned value.
 - **2026-12-04:** Fixed wide report tables being cut off on the right with no way to scroll to them (Tax Sheet, Outstanding Ledger). When a table does not fit even with its text wrapped, its card now widens and the list scrolls sideways to the last column; the header row still stays in place while scrolling down. Tables that fit, and the phone layout, are unchanged.
 - **2026-12-03:** Fixed print templates that test more than two conditions at once. `(or ...)` only looked at its first two conditions, so a template that shows HS codes for two customers (each named by NTN and by name) printed them for the first customer only. It now checks every condition; templates with two conditions print exactly as before.
 - **2026-12-03:** Fixed page headers on wide screens when the description is long (the Tax Sheet report): the buttons were squeezed into a single column that ran off the right edge and left a tall gap above the title. The title now shares the row, and the buttons wrap in two rows beside it. Headers that already fit look the same.

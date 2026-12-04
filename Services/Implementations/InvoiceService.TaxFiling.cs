@@ -28,8 +28,11 @@ public partial class InvoiceService
                 throw new InvalidOperationException("The refund exceeds this filed row's amount. Review the return against the filed invoice.");
             var qty = Math.Round(row.Quantity * value / row.ValueExclTax, 4, MidpointRounding.AwayFromZero);
             var allowsFraction = units.Any(u => string.Equals(u.Name, row.UOM, StringComparison.OrdinalIgnoreCase) && u.AllowsDecimalQuantity);
+            // The refund keeps its own value; the quantity is that value at the filed
+            // rate, stored to 4dp. A paisa either way is that rounding (720 at 420/KG
+            // is 1.714286 KG, and 1.7143 x 420 = 720.01), not a different return.
             if (qty <= 0 || (!allowsFraction && qty != decimal.Truncate(qty))
-                || Math.Round(qty * row.ValueExclTax / row.Quantity, 2, MidpointRounding.AwayFromZero) != value)
+                || Math.Abs(Math.Round(qty * row.ValueExclTax / row.Quantity, 2, MidpointRounding.AwayFromZero) - value) > 0.01m)
                 throw new InvalidOperationException("This partial refund cannot be represented at the filed row's rate and unit. Select a return amount that matches a valid filing quantity, or reverse the whole invoice.");
             result.Add(new TaxFilingRowDto
             {

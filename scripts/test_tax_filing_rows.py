@@ -287,6 +287,25 @@ def main():
             good('PUT', f"/api/itemtypes/{table['id']}", admin, {'companyId': a, 'name': table['name'], 'uom': 'KG'})
             check(not good('GET', f"/api/invoices/{partial_note['id']}/tax-filing", admin)['requiresReview'], 'later catalog edits cannot invalidate an immutable return note')
             good('PUT', f"/api/itemtypes/{table['id']}", admin, {'companyId': a, 'name': table['name'], 'uom': 'Nos'})
+            # A return whose value lands a paisa off the filed rate at 4dp: three lines filed as
+            # ONE row of 19 KG for 7,980 (420/KG); returning the 720 line is 1.714286 KG, and
+            # 1.7143 x 420 = 720.01. It used to be refused; the refund keeps its 720.00.
+            kg = item(a, 'Filing KG', '8204.1100', uom='KG', sale=sale)
+            sql(f"UPDATE Units SET AllowsDecimalQuantity = 1 WHERE CompanyId = {a} AND Name = 'KG';")
+            kb = create_bill(values=(5400, 1860, 720))
+            kl = kb['items']
+            ke = good('GET', f"/api/invoices/{kb['id']}/tax-filing", admin)
+            good('PUT', f"/api/invoices/{kb['id']}/tax-filing", admin, {'version': ke['version'], 'rows': [
+                {'sourceLineIds': [i['id'] for i in kl], 'itemTypeId': kg['id'], 'quantity': 19, 'valueExclTax': 7980}]})
+            sql(f"UPDATE Invoices SET FbrStatus = 'Submitted', FbrSubmittedAt = GETUTCDATE(), FbrIRN = '1234567890123DI000003' WHERE Id = {kb['id']};")
+            status, kn = req('POST', '/api/invoices/notes', admin, {'originalInvoiceId': kb['id'], 'documentType': 10, 'reason': 'Return of goods', 'lines': [{'invoiceItemId': kl[2]['id'], 'quantity': 1}]})
+            check(status == 200, 'a return a paisa off the filed rate at 4dp is accepted', kn)
+            if status == 200:
+                kp = good('GET', f"/api/invoices/{kn['id']}/print/tax-invoice", admin)
+                check(kn['subtotal'] == 720 and kn['gstAmount'] == 129.6, 'the note keeps the returned value: 720.00 + 129.60', (kn['subtotal'], kn['gstAmount']))
+                check(len(kp['items']) == 1 and kp['items'][0]['valueExclTax'] == 720 and abs(kp['items'][0]['quantity'] - 1.7143) < 1e-9, 'its filing row is 1.7143 KG for 720.00', kp['items'])
+            status, _ = req('POST', '/api/invoices/notes', admin, {'originalInvoiceId': kb['id'], 'documentType': 10, 'reason': 'Return of goods', 'lines': [{'invoiceItemId': kl[1]['id'], 'quantity': 1}]})
+            check(status == 400, 'a second credit note on the same invoice is still refused')
         else:
             print('SKIP submission lock matrix: pass --db for local SQL fixtures', flush=True)
         if args.fixture:
