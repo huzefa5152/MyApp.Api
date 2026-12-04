@@ -65,6 +65,18 @@
     max-height: none !important;
     overflow: visible !important;
   }
+  /* A card holding a table grows to the table when the table cannot fit even
+     with its text wrapped, so the viewport scrolls sideways to the last column.
+     Clipped to the viewport's width (Tax Sheet, Outstanding Ledger:
+     `overflow: hidden`), the right-hand columns were cut with no scrollbar.
+     fit-content, not max-content: text still wraps before the card grows.
+     Only here, where the viewport is the scroll container; on a phone it is
+     not, and a wider card would scroll the whole page sideways. */
+  .records-viewport > .k-card:has([data-admin-table-region]) {
+    overflow: visible !important;
+    width: fit-content;
+    min-width: 100%;
+  }
   .records-viewport [data-grid-shell] {
     overflow: visible !important;
   }
