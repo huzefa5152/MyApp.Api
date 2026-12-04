@@ -95,7 +95,7 @@ import { defaultBillTemplate, defaultTaxInvoiceTemplate } from "../utils/default
 import { exportToPdf, prepareLetterheadPrint } from "../utils/exportUtils";
 import { saveAs } from "file-saver";
 import { notify } from "../utils/notify";
-import { takesNote } from "../utils/takesNote";
+import { fbrExclusionLocked, takesNote } from "../utils/takesNote";
 import { useConfirm } from "../Components/ConfirmDialog";
 import { furtherTaxFiled, furtherTaxFiledForAll } from "../utils/furtherTaxFiled";
 
@@ -1973,7 +1973,9 @@ export default function InvoicePage({ mode = "invoices" }) {
                             >
                               <MdBlock size={15} style={{ flexShrink: 0, marginTop: 1 }} />
                               <span>
-                                Not filed with FBR. Include it to adjust, validate and submit.
+                                {fbrExclusionLocked(inv)
+                                  ? "Not filed through this system. File it on the FBR portal if it needs filing."
+                                  : "Not filed with FBR. Include it to adjust, validate and submit."}
                               </span>
                             </p>
                           )}
@@ -2291,7 +2293,8 @@ export default function InvoicePage({ mode = "invoices" }) {
                             (!inv.taxTreatment || inv.taxTreatment === "FBR") &&
                             canFbrExclude &&
                             inv.fbrStatus !== "Submitted" &&
-                            !inv.isCancelled && (
+                            !inv.isCancelled &&
+                            !fbrExclusionLocked(inv) && (
                               <Button
                                 size="sm"
                                 data-primary={inv.isFbrExcluded || undefined}

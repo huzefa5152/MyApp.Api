@@ -25,7 +25,7 @@ import StatusBadge from "./StatusBadge";
 import PaymentStatusBadge from "./PaymentStatusBadge";
 import AttachmentBadge from "./AttachmentBadge";
 import { IconButton } from "../ui/Kit";
-import { takesNote } from "../utils/takesNote";
+import { fbrExclusionLocked, takesNote } from "../utils/takesNote";
 
 // Renders the FBR-status pill in compact form for the table.
 function fbrStatusBadge(inv, isBillsMode) {
@@ -696,7 +696,8 @@ export default function InvoiceTable({
           (!inv.taxTreatment || inv.taxTreatment === "FBR") &&
           perms.canFbrExclude &&
           !isSubmitted &&
-          !inv.isCancelled && (
+          !inv.isCancelled &&
+          !fbrExclusionLocked(inv) && (
             <IconButton
               data-label={inv.isFbrExcluded ? "Include in FBR" : "Exclude from FBR"}
               data-primary={inv.isFbrExcluded || undefined}

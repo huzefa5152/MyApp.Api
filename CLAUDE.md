@@ -460,6 +460,7 @@ working rule for every agent on this branch:
 | Stock item-type reflow **(hard pre-push gate — see box above)** | `python scripts/test_stock_itemtype_reflow.py` | `all checks passed` (currently `250/250`) |
 | PDF export pagination | `python scripts/test_pdf_pagination.py` | `all checks passed` (230 cases) |
 | Tax filing rows: the consultant's filing plan, prints, FBR payload, locks, and credit notes against a filed row (a return a paisa off the filed rate at 4dp is accepted) | `python scripts/test_tax_filing_rows.py --base <url> --db <local db>` | `97 passed, 0 failed` |
+| Which bills take a note, and when the FBR exclusion toggle is hidden (offline) | `cd myapp-frontend && node scripts/test-takes-note.mjs` | `9/9 checks passed` |
 | Print templates: `(or ...)` checks every condition, not just the first two (offline) | `cd myapp-frontend && node scripts/test-template-or-helper.mjs` | `5/5 checks passed` |
 | PO parser corpus (offline) | `cd scripts/po_parser_harness && dotnet run -c Release` | `ALL REGRESSION CORPORA PASSED` |
 | PO parser vs prod PDFs (read-only) | `python scripts/po_parser_prod_regression.py` (see guide) | `REGRESSIONS 0` |

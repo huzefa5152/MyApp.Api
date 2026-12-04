@@ -215,7 +215,11 @@ export default function CreditDebitNotePage() {
         }
       }
       notify(
-        `${label} #${note.invoiceNumber} created against bill #${selected.invoiceNumber}. Validate then submit it to FBR.`,
+        `${label} #${note.invoiceNumber} created against bill #${selected.invoiceNumber}. ${
+          note.isFbrExcluded
+            ? "It is excluded from FBR: file it on the FBR portal by hand."
+            : "Validate then submit it to FBR."
+        }`,
         "success",
       );
       navigate(isCredit ? "/credit-notes" : "/debit-notes");
