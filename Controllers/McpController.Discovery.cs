@@ -42,6 +42,7 @@ public partial class McpController
         AddTaxFilingTools(tools);
         AddFbrExclusionTools(tools);
         AddDocumentDetailTools(tools);
+        AddCreditNoteTools(tools);
         return tools.ToArray();
     }
 
@@ -117,6 +118,7 @@ public partial class McpController
             "prepare_fbr_exclusion" => await PrepareFbrExclusionAsync(args),
             "prepare_bill_details" => await PrepareBillDetailsAsync(args),
             "prepare_challan_details" => await PrepareChallanDetailsAsync(args),
+            "prepare_credit_note" => await PrepareCreditNoteAsync(args),
             _ => await CallOperationsToolAsync(name, args)
         };
     }

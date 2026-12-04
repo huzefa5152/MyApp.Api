@@ -536,6 +536,46 @@ if B_CH:
     err, m = tool(TW, "prepare_challan_details", {"companyId": A["id"], "challanId": int(B_CH), "site": "x"})
     check("a challan of another company is refused", err, m)
 
+print("\n== prepare_credit_note ==")
+check("a bills token sees prepare_credit_note", "prepare_credit_note" in names(TW), names(TW))
+check("a challans-only token does not", "prepare_credit_note" not in names(TC), names(TC))
+if sb2:
+    err, m = tool(TW, "prepare_credit_note", {"companyId": A["id"], "invoiceId": sb2, "reason": "Return of goods"})
+    check("an unfiled bill takes no credit note", err and "filed" in m.lower(), m)
+    # Fake the filing the way the FBR suites do: nothing here reaches FBR.
+    sql(f"UPDATE Invoices SET FbrStatus = 'Submitted', FbrSubmittedAt = SYSUTCDATETIME(), FbrIRN = '1234567890123DI{RUN}' WHERE Id = {sb2}")
+    s, fb = http("GET", f"/api/invoices/{sb2}", admin)
+    line = fb["items"][0]
+    notes_before = int(sql(f"SELECT COUNT(*) FROM Invoices WHERE OriginalInvoiceId = {sb2}", scalar=True))
+    err, m = tool(TW, "prepare_credit_note", {"companyId": A["id"], "invoiceId": sb2, "reason": "Others"})
+    check("reason Others without remarks is refused", err and "Remarks" in m, m)
+    err, m = tool(TW, "prepare_credit_note", {"companyId": A["id"], "invoiceId": sb2, "reason": "Return of goods",
+                                              "lines": [{"invoiceItemId": line["id"], "quantity": float(line["quantity"]) + 1}]})
+    check("returning more than was billed is refused", err, m)
+    err, m = tool(TW, "prepare_credit_note", {"companyId": B["id"], "invoiceId": sb2, "reason": "Return of goods"})
+    check("another company's id is refused for a credit note", err, m)
+    if B_BILL:
+        err, m = tool(TW, "prepare_credit_note", {"companyId": A["id"], "invoiceId": int(B_BILL), "reason": "Return of goods"})
+        check("a bill of another company takes no credit note", err, m)
+    err, np_ = tool(TW, "prepare_credit_note", {"companyId": A["id"], "invoiceId": sb2, "reason": "Return of goods",
+                                                "lines": [{"invoiceItemId": line["id"], "quantity": 1}]})
+    check("a credit note plan shows the returned line", not err and np_["details"]["preview"]["items"][0]["invoiceItemId"] == line["id"], np_)
+    check("…and saves nothing", int(sql(f"SELECT COUNT(*) FROM Invoices WHERE OriginalInvoiceId = {sb2}", scalar=True)) == notes_before)
+    err, nc = tool(TW, "commit_action", {"planId": np_["planId"]}) if not err else (True, np_)
+    note_id = int(nc["resultRef"].split(":")[1]) if not err else 0
+    check("commit creates one credit note against the bill", note_id > 0, nc)
+    if note_id:
+        made_bills.append(note_id)
+        s, nt = http("GET", f"/api/invoices/{note_id}", admin)
+        check("…a credit note for the returned value, not filed", nt.get("documentType") == 10 and nt.get("subtotal") == round(float(line["unitPrice"]), 2)
+              and not nt.get("fbrIRN"), {k: nt.get(k) for k in ("documentType", "subtotal", "fbrStatus")})
+        err, m = tool(TW, "prepare_credit_note", {"companyId": A["id"], "invoiceId": sb2, "reason": "Return of goods"})
+        check("a second credit note on the same bill is refused", err and "already" in m, m)
+        err, m = tool(TW, "prepare_credit_note", {"companyId": A["id"], "invoiceId": note_id, "reason": "Return of goods"})
+        check("a note cannot itself be credited", err, m)
+    # Back to unfiled so the clean-up below can delete it after its note.
+    sql(f"UPDATE Invoices SET FbrStatus = NULL, FbrSubmittedAt = NULL, FbrIRN = NULL WHERE Id = {sb2}")
+
 print("\n== prepare_client addSite ==")
 TCL, _ = mk(W, [A["id"]], ["read", "clients.write"], "clients-A")
 # A clean client of its own: the shared fixture client may carry stored details that fail

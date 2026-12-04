@@ -27,7 +27,7 @@ namespace MyApp.Api.Controllers
         // activity row is filed under that company like every companyId call.
         private int? _activityCompanyId;
 
-        private static readonly string[] WriteToolNameList = { "prepare_client", "prepare_quote", "prepare_challan", "prepare_bill", "prepare_email_decision", "prepare_email_quotation", "prepare_print_template_update", "prepare_company_stamp", "prepare_starter_template", "prepare_supplier", "prepare_item_type", "prepare_bill_tax_filing", "prepare_fbr_exclusion", "prepare_bill_details", "prepare_challan_details", "commit_action", "cancel_action" };
+        private static readonly string[] WriteToolNameList = { "prepare_client", "prepare_quote", "prepare_challan", "prepare_bill", "prepare_email_decision", "prepare_email_quotation", "prepare_print_template_update", "prepare_company_stamp", "prepare_starter_template", "prepare_supplier", "prepare_item_type", "prepare_bill_tax_filing", "prepare_fbr_exclusion", "prepare_bill_details", "prepare_challan_details", "prepare_credit_note", "commit_action", "cancel_action" };
         private static bool IsWriteTool(string name) => WriteToolNameList.Contains(name, StringComparer.Ordinal);
 
         private static string PrepareToolFor(string kind) => kind switch
@@ -47,6 +47,7 @@ namespace MyApp.Api.Controllers
             "fbrexclusion.set" => "prepare_fbr_exclusion",
             "bill.details" => "prepare_bill_details",
             "challan.details" => "prepare_challan_details",
+            "note.credit" => "prepare_credit_note",
             _ => throw new ToolError("Unknown action kind.")
         };
 
@@ -464,7 +465,7 @@ namespace MyApp.Api.Controllers
             "starter.create" or "starter.update" or "starter.activate" or "starter.deactivate" or "starter.delete" => McpScopes.TemplatesWrite,
             "client.create" or "client.update" => McpScopes.Clients,
             "challan.create" or "challan.details" => McpScopes.Challans,
-            "bill.create" or "bill.standalone" or "bill.details" => McpScopes.Bills,
+            "bill.create" or "bill.standalone" or "bill.details" or "note.credit" => McpScopes.Bills,
             "quote.create" => McpScopes.Quotes,
             "email.quote" => McpScopes.Quotes,
             "email.decision" => McpScopes.Email,
@@ -502,6 +503,7 @@ namespace MyApp.Api.Controllers
             "bill.create" => new[] { "bills.manage.create" },
             "bill.standalone" => new[] { "bills.manage.create.standalone" },
             "bill.details" => new[] { "bills.manage.update" },
+            "note.credit" => new[] { "invoices.note.create" },
             "challan.details" => new[] { "challans.manage.update" },
             "quote.create" => new[] { "salesquotes.manage.create" },
             "email.quote" => new[] { "salesquotes.manage.create" },
@@ -683,6 +685,11 @@ namespace MyApp.Api.Controllers
                     case "challan.details":
                         {
                             (resultRef, resultSummary) = await CommitChallanDetailsAsync(plan.CompanyId, p);
+                            break;
+                        }
+                    case "note.credit":
+                        {
+                            (resultRef, resultSummary) = await CommitCreditNoteAsync(plan.CompanyId, p);
                             break;
                         }
                     default: throw new ToolError("Unknown plan type.");

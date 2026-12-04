@@ -453,6 +453,7 @@ namespace MyApp.Api.Controllers
                 kind.EndsWith(".details", StringComparison.Ordinal) ? (new[] { "bill.details", "challan.details" }, DetailChangesPerHour, "site and PO changes")
                 : kind.StartsWith("bill.", StringComparison.Ordinal) ? (new[] { "bill.create", "bill.standalone" }, BillsPerHour, "bills")
                 : kind == "challan.create" ? (new[] { "challan.create" }, ChallansPerHour, "challans")
+                : kind == "note.credit" ? (new[] { "note.credit" }, CreditNotesPerHour, "credit notes")
                 : kind is "quote.create" or "email.quote" ? (new[] { "quote.", "email.quote" }, QuotesPerHour, "quotations")
                 : kind.StartsWith("client.", StringComparison.Ordinal) ? (new[] { "client." }, ClientChangesPerHour, "client changes")
                 : kind.StartsWith("supplier.", StringComparison.Ordinal) ? (new[] { "supplier." }, SupplierChangesPerHour, "supplier changes")
