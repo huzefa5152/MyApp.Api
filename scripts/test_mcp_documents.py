@@ -542,6 +542,13 @@ check("a challans-only token does not", "prepare_credit_note" not in names(TC), 
 if sb2:
     err, m = tool(TW, "prepare_credit_note", {"companyId": A["id"], "invoiceId": sb2, "reason": "Return of goods"})
     check("an unfiled bill takes no credit note", err and "filed" in m.lower(), m)
+    # A bill excluded from FBR may have been uploaded to FBR by hand, so it takes a note.
+    http("PUT", f"/api/invoices/{sb2}/fbr-excluded", admin, {"excluded": True})
+    err, xp = tool(TW, "prepare_credit_note", {"companyId": A["id"], "invoiceId": sb2, "reason": "Return of goods"})
+    check("a bill excluded from FBR takes a credit note plan", not err, xp)
+    if not err:
+        tool(TW, "cancel_action", {"planId": xp["planId"]})
+    http("PUT", f"/api/invoices/{sb2}/fbr-excluded", admin, {"excluded": False})
     # Fake the filing the way the FBR suites do: nothing here reaches FBR.
     sql(f"UPDATE Invoices SET FbrStatus = 'Submitted', FbrSubmittedAt = SYSUTCDATETIME(), FbrIRN = '1234567890123DI{RUN}' WHERE Id = {sb2}")
     s, fb = http("GET", f"/api/invoices/{sb2}", admin)

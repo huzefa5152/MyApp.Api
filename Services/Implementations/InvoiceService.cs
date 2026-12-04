@@ -185,6 +185,15 @@ namespace MyApp.Api.Services.Implementations
         /// </summary>
         private static bool IsInvoiceEditable(Invoice inv) => SalesDocumentRules.BillEditable(inv);
 
+        // A note copies its bill's lines and amounts when it is made. A bill
+        // excluded from FBR stays editable, so once a note stands against it
+        // the bill is frozen until the note is voided.
+        private async Task AssertNoLiveNoteAsync(int invoiceId, string action)
+        {
+            if (await _context.Invoices.AnyAsync(n => n.OriginalInvoiceId == invoiceId && !n.IsCancelled))
+                throw new InvalidOperationException($"This bill has a live credit or debit note. Void the note before you {action}.");
+        }
+
         /// <summary>
         /// Computes which per-item FBR fields are missing so the UI can show a
         /// friendly "FBR Setup Incomplete" status with actionable details.
@@ -1645,6 +1654,7 @@ namespace MyApp.Api.Services.Implementations
                 throw new InvalidOperationException(invoice.IsCancelled
                     ? "Cannot edit a cancelled bill."
                     : "Cannot edit a bill that has been submitted to FBR.");
+            await AssertNoLiveNoteAsync(invoice.Id, "edit the bill");
 
             // Debit/Credit Notes are immutable after creation: their lines were
             // derived from (and value-capped at) the original invoice, and a
@@ -1995,6 +2005,7 @@ namespace MyApp.Api.Services.Implementations
                 throw new InvalidOperationException(invoice.IsCancelled
                     ? "Cannot edit a cancelled bill."
                     : "Cannot edit a bill that has been submitted to FBR.");
+            await AssertNoLiveNoteAsync(invoice.Id, "edit the bill");
 
             // Notes are immutable (see UpdateAsync) — the narrow edit paths
             // could equally push a note past its original-invoice cap.
@@ -2836,6 +2847,13 @@ namespace MyApp.Api.Services.Implementations
             if (invoice.FbrStatus == "Submitted" && invoice.IsFbrExcluded != excluded)
                 throw new InvalidOperationException(
                     "Cannot change FBR exclusion on a bill that has been submitted to FBR.");
+            if (invoice.IsFbrExcluded != excluded)
+            {
+                await AssertNoLiveNoteAsync(invoice.Id, "change its FBR exclusion");
+                if (invoice.OriginalInvoiceId is int originalId
+                    && await _context.Invoices.AnyAsync(o => o.Id == originalId && o.IsFbrExcluded))
+                    throw new InvalidOperationException("A note on a bill excluded from FBR stays excluded.");
+            }
 
             var wasExcluded = invoice.IsFbrExcluded;
 
@@ -3093,6 +3111,13 @@ namespace MyApp.Api.Services.Implementations
                 throw new InvalidOperationException(filedReason);
             }
 
+            if (await _context.Invoices.AnyAsync(n => n.OriginalInvoiceId == invoice.Id && !n.IsCancelled))
+            {
+                const string noteReason = "This bill has a live credit or debit note. Void the note before you delete the bill.";
+                await RefuseAsync(noteReason);
+                throw new InvalidOperationException(noteReason);
+            }
+
             // Only the LAST bill (highest invoice number) can be deleted so
             // numbering stays gap-free. Earlier bills must be edited in place.
             // Demo bills (FBR Sandbox) live in their own 900000+ range and
@@ -3227,6 +3252,7 @@ namespace MyApp.Api.Services.Implementations
 
             if (invoice.IsCancelled)
                 throw new InvalidOperationException("This bill is already cancelled.");
+            await AssertNoLiveNoteAsync(invoice.Id, "void the bill");
 
             var revertedChallans = new List<int>();
 
@@ -3341,8 +3367,8 @@ namespace MyApp.Api.Services.Implementations
                 throw new InvalidOperationException("This bill is cancelled — there is nothing to reverse at FBR.");
             if (original.IsDemo)
                 throw new InvalidOperationException("Sandbox (demo) bills cannot be reversed — they exist only for FBR scenario testing.");
-            if (original.FbrStatus != "Submitted" || string.IsNullOrWhiteSpace(original.FbrIRN))
-                throw new InvalidOperationException("Only an invoice that has been submitted to FBR can have a note issued against it. A non-submitted bill should be voided instead.");
+            if (!original.TakesNote)
+                throw new InvalidOperationException("Only a bill submitted to FBR or excluded from FBR can have a note issued against it. Any other bill should be edited or voided instead.");
 
             // 10 = CREDIT NOTE (return / reversal / reduction — the default);
             // 9 = DEBIT NOTE (upward adjustment: undercharge, rate change,
@@ -3580,6 +3606,8 @@ namespace MyApp.Api.Services.Implementations
                         NoteReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(),
                         NoteReasonRemarks = string.IsNullOrWhiteSpace(remarks) ? null : remarks.Trim(),
                         NoteAffectsStock = affectsStock,
+                        // The original is outside our FBR link, so its note is too.
+                        IsFbrExcluded = original.IsFbrExcluded,
                         // "CN-"/"DN-" marks the per-type note sequence so the
                         // display number can never be read as a sale-invoice number.
                         FbrInvoiceNumber = string.IsNullOrEmpty(company.InvoiceNumberPrefix)

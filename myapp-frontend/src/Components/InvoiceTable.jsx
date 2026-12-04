@@ -25,6 +25,7 @@ import StatusBadge from "./StatusBadge";
 import PaymentStatusBadge from "./PaymentStatusBadge";
 import AttachmentBadge from "./AttachmentBadge";
 import { IconButton } from "../ui/Kit";
+import { takesNote } from "../utils/takesNote";
 
 // Renders the FBR-status pill in compact form for the table.
 function fbrStatusBadge(inv, isBillsMode) {
@@ -772,7 +773,7 @@ export default function InvoiceTable({
           </IconButton>
         )}
         {perms.canReverse &&
-          isSubmitted &&
+          takesNote(inv) &&
           !inv.isCancelled &&
           !inv.fbrCancelledAt &&
           inv.documentType !== 9 &&
@@ -781,7 +782,7 @@ export default function InvoiceTable({
               data-label="Reverse"
               style={btn.reverse}
               onClick={() => onReverse?.(inv)}
-              label="Reverse this FBR-submitted bill — opens the Credit Note screen prefilled with its lines (trim for a partial return)."
+              label="Reverse this filed or FBR-excluded bill — opens the Credit Note screen prefilled with its lines (trim for a partial return)."
             >
               <MdUndo size={14} />
             </IconButton>

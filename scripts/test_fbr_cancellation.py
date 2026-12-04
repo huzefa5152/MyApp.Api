@@ -367,6 +367,46 @@ def main() -> int:
                 status, linked = challan_state(dc6["id"])
                 check("and the challan stays on the new bill",
                       status == "Invoiced" and linked == inv7["id"], f"status={status} invoiceId={linked}")
+
+        # ── 7. A bill excluded from FBR takes a note (it may have been filed by hand) ──
+        print("\n-- 7. Credit note on a bill excluded from FBR --")
+        dc8 = make_challan(10, 100)
+        inv8 = bill_challan(dc8, 100) if dc8 else None
+        if check("an eighth challan is billed", inv8 is not None, f"{inv8}"):
+            st, err = http("POST", "/api/invoices/notes", api, token=token, body={
+                "originalInvoiceId": inv8["id"], "documentType": 10, "reason": "Return of goods"})
+            check("an unfiled bill that is not excluded takes no note", st == 400, f"got {st} {err}")
+            st, _ = http("PUT", f"/api/invoices/{inv8['id']}/fbr-excluded", api, token=token, body={"excluded": True})
+            check("it is excluded from FBR", st == 200, f"got {st}")
+            excluded_on_hand = on_hand(item_type_id) if item_type_id else 0.0
+            line = inv8["items"][0]
+            st, xnote = http("POST", "/api/invoices/notes", api, token=token, body={
+                "originalInvoiceId": inv8["id"], "documentType": 10, "reason": "Return of goods",
+                "lines": [{"invoiceItemId": line.get("id"), "quantity": 3}]})
+            if check("a credit note is made against the excluded bill", st == 200, f"got {st} {xnote}"):
+                check("the note is excluded from FBR too and carries no IRN",
+                      xnote.get("isFbrExcluded") is True and not xnote.get("originalInvoiceRefIRN")
+                      and xnote.get("fbrStatus") != "Submitted",
+                      f"excluded={xnote.get('isFbrExcluded')} ref={xnote.get('originalInvoiceRefIRN')}")
+                check("it credits the 3 returned at the bill's rate", abs(float(xnote.get("subtotal") or 0) - 300) < 0.01,
+                      f"subtotal={xnote.get('subtotal')}")
+                if item_type_id:
+                    check("it moves no stock: the excluded bill never took any out",
+                          abs(on_hand(item_type_id) - excluded_on_hand) < 0.0001,
+                          f"{excluded_on_hand} -> {on_hand(item_type_id)}")
+                st, err = http("POST", "/api/invoices/notes", api, token=token, body={
+                    "originalInvoiceId": inv8["id"], "documentType": 10, "reason": "Return of goods"})
+                check("a second credit note is refused", st == 400 and "already" in json.dumps(err), f"got {st} {err}")
+                for what, (m, path, body) in {
+                    "included in FBR again": ("PUT", f"/api/invoices/{inv8['id']}/fbr-excluded", {"excluded": False}),
+                    "voided": ("POST", f"/api/invoices/{inv8['id']}/cancel", {"reason": "test"}),
+                    "deleted": ("DELETE", f"/api/invoices/{inv8['id']}", None),
+                }.items():
+                    st, err = http(m, path, api, token=token, body=body)
+                    check(f"while the note stands the bill cannot be {what}",
+                          st == 400 and "live credit or debit note" in json.dumps(err), f"got {st} {err}")
+                st, err = http("PUT", f"/api/invoices/{xnote['id']}/fbr-excluded", api, token=token, body={"excluded": False})
+                check("the note cannot be put back into FBR", st == 400, f"got {st} {err}")
     finally:
         if args.keep:
             print(f"\nkeeping company {cid}")

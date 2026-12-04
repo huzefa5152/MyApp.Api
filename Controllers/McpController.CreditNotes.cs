@@ -26,14 +26,14 @@ public partial class McpController
     private static void AddCreditNoteTools(List<ExpandedTool> tools)
     {
         tools.Add(new("prepare_credit_note",
-            "Prepare a credit note against a bill already filed with FBR (goods returned, a cancelled supply, a lower value). " +
+            "Prepare a credit note against a bill already filed with FBR, or one excluded from FBR (goods returned, a cancelled supply, a lower value). " +
             "Give lines (the bill's line ids from get_invoice and the quantity returned) for a partial note, or none to reverse the whole bill. " +
             "Refunds are at the bill's own rate. One credit note per bill. Nothing is saved: returns a plan to show the user. Call commit_action only after they approve. " +
             "The note is created unsubmitted; it is never sent to FBR.",
             ExpandedSchema(new
             {
                 companyId = new { type = "integer", minimum = 1 },
-                invoiceId = new { type = "integer", minimum = 1, description = "The filed bill's id (not its number)." },
+                invoiceId = new { type = "integer", minimum = 1, description = "The bill's id (not its number): a bill filed with FBR or excluded from it." },
                 reason = new { type = "string", @enum = CreditNoteReasons },
                 remarks = new { type = "string", maxLength = 250, description = "Required when reason is Others." },
                 returnsStock = new { type = "boolean", description = "Whether the goods come back into stock. Default: yes for Return of goods and Cancellation of supply, no otherwise." },
@@ -73,8 +73,8 @@ public partial class McpController
         if (bill == null || bill.CompanyId != companyId) throw new ToolError("Resource unavailable or access denied.");
         if (bill.DocumentType is 9 or 10) throw new ToolError("A note cannot itself be reversed. Give the original bill.");
         if (bill.IsCancelled) throw new ToolError("This bill is cancelled.");
-        if (bill.FbrStatus != "Submitted" || string.IsNullOrWhiteSpace(bill.FbrIRN))
-            throw new ToolError("Only a bill filed with FBR takes a credit note. An unfiled bill is voided or edited instead.");
+        if (!MyApp.Api.Models.Invoice.NoteAllowed(bill.FbrStatus, bill.FbrIRN, bill.IsFbrExcluded))
+            throw new ToolError("Only a bill filed with FBR or excluded from FBR takes a credit note. Any other bill is edited or voided instead.");
         if (await _context.Invoices.AnyAsync(i => i.OriginalInvoiceId == bill.Id && i.DocumentType == 10 && !i.IsCancelled))
             throw new ToolError($"Bill #{bill.InvoiceNumber} already has a credit note. FBR allows one per bill.");
 

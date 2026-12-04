@@ -89,6 +89,17 @@ namespace MyApp.Api.Models
         public bool IsFbrExcluded { get; set; }
 
         /// <summary>
+        /// A credit or debit note can stand against a bill filed through our
+        /// FBR link (it has an IRN) or one excluded from it, which the operator
+        /// may have uploaded to FBR by hand. A note on an excluded bill is
+        /// excluded too: it moves no stock and is never sent to FBR.
+        /// </summary>
+        public bool TakesNote => NoteAllowed(FbrStatus, FbrIRN, IsFbrExcluded);
+
+        public static bool NoteAllowed(string? fbrStatus, string? fbrIrn, bool fbrExcluded) =>
+            fbrStatus == "Submitted" && !string.IsNullOrWhiteSpace(fbrIrn) || fbrExcluded;
+
+        /// <summary>
         /// True when this bill was created via the FBR Sandbox tab (used to
         /// validate scenarios against PRAL without consuming the company's
         /// real bill numbering). Demo bills:

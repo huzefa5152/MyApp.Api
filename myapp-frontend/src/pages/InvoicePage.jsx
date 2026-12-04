@@ -95,6 +95,7 @@ import { defaultBillTemplate, defaultTaxInvoiceTemplate } from "../utils/default
 import { exportToPdf, prepareLetterheadPrint } from "../utils/exportUtils";
 import { saveAs } from "file-saver";
 import { notify } from "../utils/notify";
+import { takesNote } from "../utils/takesNote";
 import { useConfirm } from "../Components/ConfirmDialog";
 import { furtherTaxFiled, furtherTaxFiledForAll } from "../utils/furtherTaxFiled";
 
@@ -1030,9 +1031,9 @@ export default function InvoicePage({ mode = "invoices" }) {
   // return or leaves everything for a full reversal, picks the FBR reason,
   // and generates the note — which then Validates/Submits like any bill.
   const handleReverseInvoice = (inv) => {
-    if (inv.fbrStatus !== "Submitted") {
+    if (!takesNote(inv)) {
       notify(
-        "Only an FBR-submitted bill can be reversed. Void a non-submitted bill instead.",
+        "Only a bill submitted to FBR or excluded from FBR can be reversed. Edit or void any other bill.",
         "error",
       );
       return;
@@ -2397,7 +2398,7 @@ export default function InvoicePage({ mode = "invoices" }) {
                         unsubmitted bill to Validate + Submit. Replaces Void once
                         the bill has reached FBR. */}
                           {canReverse &&
-                            inv.fbrStatus === "Submitted" &&
+                            takesNote(inv) &&
                             !inv.isCancelled &&
                             !inv.fbrCancelledAt &&
                             inv.documentType !== 9 &&

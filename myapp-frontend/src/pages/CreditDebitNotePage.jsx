@@ -6,6 +6,7 @@ import { getInvoicesByCompany, createNote } from "../api/invoiceApi";
 import { useCompany } from "../contexts/CompanyContext";
 import { usePermissions } from "../contexts/PermissionsContext";
 import { notify } from "../utils/notify";
+import { takesNote } from "../utils/takesNote";
 import AttachmentManager from "../Components/AttachmentManager";
 import {
   PageHeader,
@@ -103,8 +104,7 @@ export default function CreditDebitNotePage() {
       // carry a live note of THIS type (FBR 0064 — one per type per invoice).
       const eligible = (data || []).filter(
         (i) =>
-          i.fbrStatus === "Submitted" &&
-          (isCredit ? !i.reversedByCreditNoteNumber : !i.adjustedByDebitNoteNumber),
+          takesNote(i) && (isCredit ? !i.reversedByCreditNoteNumber : !i.adjustedByDebitNoteNumber),
       );
       setInvoices(eligible);
       if (preselectId) {
@@ -112,7 +112,7 @@ export default function CreditDebitNotePage() {
         if (pre) pickInvoice(pre);
         else
           notify(
-            "That invoice is not eligible (not submitted, or it already has a note of this type).",
+            "That invoice is not eligible (not filed or excluded from FBR, or it already has a note of this type).",
             "error",
           );
       }
@@ -248,7 +248,7 @@ export default function CreditDebitNotePage() {
         subtitle={
           <>
             {isCredit
-              ? "Reverse an FBR-submitted invoice — fully or partially. A Credit Note reduces the sale (goods returned, cancellation, discount) and re-enters stock only when goods physically come back."
+              ? "Reverse a filed or FBR-excluded invoice — fully or partially. A Credit Note reduces the sale (goods returned, cancellation, discount) and re-enters stock only when goods physically come back."
               : "Record an upward adjustment against an FBR-submitted invoice (undercharge, rate change, extra goods). A Debit Note increases the sale and normally leaves stock untouched."}{" "}
             The note is created unsubmitted — validate and submit it to FBR from its tab.
           </>
@@ -302,7 +302,7 @@ export default function CreditDebitNotePage() {
                       wordBreak: "break-all",
                     }}
                   >
-                    IRN {inv.fbrIRN}
+                    {inv.fbrIRN ? `IRN ${inv.fbrIRN}` : "Excluded from FBR"}
                   </div>
                 </button>
               ))}
@@ -325,7 +325,7 @@ export default function CreditDebitNotePage() {
                 [
                   "IRN",
                   <span style={{ wordBreak: "break-all", fontWeight: 500 }}>
-                    {selected.fbrIRN}
+                    {selected.fbrIRN || "Excluded from FBR — this note is not sent to FBR"}
                   </span>,
                 ],
               ]}
