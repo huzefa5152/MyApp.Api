@@ -1781,8 +1781,8 @@ namespace MyApp.Api.Controllers
                 {
                     var match = await _context.StockRestatementLines.AsNoTracking()
                         .Where(l => l.CompanyId == dto.CompanyId && l.ItemTypeId == dto.ItemTypeId && l.SourceFile != null)
-                        .Select(l => new { l.StockMovement.MovementDate, l.SourceFile })
-                        .OrderByDescending(x => x.MovementDate).FirstOrDefaultAsync();
+                        .Select(l => new { l.StockMovement.MovementDate, l.StockMovementId, l.SourceFile })
+                        .OrderByDescending(x => x.MovementDate).ThenByDescending(x => x.StockMovementId).FirstOrDefaultAsync();
                     if (match != null && StockSheetDates.MonthEnd(dto.MovementDate) > StockSheetDates.MonthEnd(match.MovementDate))
                         return Conflict(new
                         {

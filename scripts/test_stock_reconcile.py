@@ -230,6 +230,14 @@ def main():
             "companyId": cid, "itemTypeId": pump, "mode": "delta", "delta": 1, "movementDate": "2026-10-15"})
         check("a quantity-only change needs neither", r.ok, f"{r.status_code} {r.text[:200]}")
 
+        # The month reconciled again: the question names the NEWEST sheet (AY, 7 Dec 2026
+        # named the draft both sheets replaced).
+        r = requests.post(f"{api}/stock/company/{cid}/reconcile/apply", headers=h, timeout=300,
+                          json={**req, "sourceFile": "recon-final.xlsx", "replaceEarlierReconcile": True})
+        check("a confirmed second reconcile of the month applies", r.ok and r.json().get("applied") is True, f"{r.status_code} {r.text[:200]}")
+        r = adjust(movementDate="2026-10-20", notes="late correction")
+        check("...and a later correction names the newest sheet", r.status_code == 409 and "recon-final.xlsx" in r.text, f"{r.status_code} {r.text[:300]}")
+
         print("\n-- 5. A company that does not exist --")
         # Cross-company access is pinned in test_tenant_isolation.py suite 21;
         # here the seed admin passes the access guard and the request must still

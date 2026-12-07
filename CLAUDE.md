@@ -1654,7 +1654,7 @@ GD panel and Excel export all say which GDs it took.
   matching the books, or the very sheet loaded as opening stock, is exactly what
   reconciling is for; every READING check still applies. The screen offers the
   shipped `opening-stock-template.xlsx` as its sample. Suite:
-  `scripts/test_stock_reconcile.py` (35 checks); cross-company in tenant suite 21.
+  `scripts/test_stock_reconcile.py` (37 checks); cross-company in tenant suite 21.
 - **Three guards against reconciling to the wrong sheet** (2026-12-07, AY Traders:
   October was reconciled on 14 Nov to a DRAFT sheet that valued one GD at a
   fraction of what the books recorded, so the GD was written down; the
