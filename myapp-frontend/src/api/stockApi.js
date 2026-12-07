@@ -1,11 +1,9 @@
 import http from "./httpClient";
 
-export const getStockOnHand = (companyId) =>
-  http.get(`/stock/company/${companyId}/onhand`);
+export const getStockOnHand = (companyId) => http.get(`/stock/company/${companyId}/onhand`);
 // V2 derived inventory summary: OnHand / Committed / ToDeliver / Delivered /
 // Available / Incoming per item type, computed live from documents.
-export const getInventorySummary = (companyId) =>
-  http.get(`/stock/company/${companyId}/summary`);
+export const getInventorySummary = (companyId) => http.get(`/stock/company/${companyId}/summary`);
 // Switch a company's inventory tracking version (1 = legacy HS-gated, 2 =
 // standard inventory). Reversible + audited; gated by stock.policy.manage.
 export const setInventoryFlowVersion = (companyId, version) =>
@@ -68,14 +66,10 @@ export const splitItem = (companyId, body) =>
 export const getTrackedItemTypes = (companyId) =>
   http.get(`/stock/company/${companyId}/tracked-itemtypes`);
 
-export const getOpeningBalances = (companyId) =>
-  http.get(`/stock/company/${companyId}/opening`);
-export const upsertOpeningBalance = (payload) =>
-  http.post("/stock/opening", payload);
-export const deleteOpeningBalance = (id) =>
-  http.delete(`/stock/opening/${id}`);
-export const adjustStock = (payload) =>
-  http.post("/stock/adjust", payload);
+export const getOpeningBalances = (companyId) => http.get(`/stock/company/${companyId}/opening`);
+export const upsertOpeningBalance = (payload) => http.post("/stock/opening", payload);
+export const deleteOpeningBalance = (id) => http.delete(`/stock/opening/${id}`);
+export const adjustStock = (payload) => http.post("/stock/adjust", payload);
 
 // The audit trail behind an item's actual cost (2026-09-13) -- every recorded
 // change to its cost, quantity and selling value, newest first. Omit
@@ -93,8 +87,7 @@ export const getCostingMethod = (companyId) =>
 
 // Items whose last stock-sheet match is missing a GD dated on or before it
 // (Helpers/BackdatedGdRestatement). Read only.
-export const getBackdatedGds = (companyId) =>
-  http.get(`/stock/company/${companyId}/backdated-gds`);
+export const getBackdatedGds = (companyId) => http.get(`/stock/company/${companyId}/backdated-gds`);
 
 // Add those GDs to the match. commit=false previews and writes nothing.
 export const restateBackdatedGds = (companyId, commit) =>
