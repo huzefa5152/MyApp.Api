@@ -2227,13 +2227,17 @@ namespace MyApp.Api.Controllers
             {
                 foreach (var item in adjust)
                 {
+                    // The change is measured AS AT the sheet's date: item.OnHand is
+                    // the walk's quantity on that day. "Set" would measure it
+                    // against today, so stock moved since (Pak Trade, 3 Dec 2026:
+                    // +641 after the October sheet) would land in the month-end
+                    // figure. The restatement below then sets the value.
                     var r = await AdjustStock(new CreateStockAdjustmentDto
                     {
                         CompanyId = companyId,
                         ItemTypeId = item.ItemTypeId,
-                        Mode = StockAdjustmentModes.Set,
-                        TargetQuantity = item.SheetQuantity,
-                        TargetValueExcludingTax = item.TargetValueExcludingTax,
+                        Mode = StockAdjustmentModes.Delta,
+                        Delta = Math.Round(item.SheetQuantity - item.OnHand, 4, MidpointRounding.AwayFromZero),
                         MovementDate = plan.AsOf,
                         Notes = $"Reconciled to {file}",
                         IsValuationCorrection = req.QuantityDifferencesAreCorrections,

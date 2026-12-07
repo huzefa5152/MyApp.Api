@@ -238,6 +238,31 @@ def main():
         r = adjust(movementDate="2026-10-20", notes="late correction")
         check("...and a later correction names the newest sheet", r.status_code == 409 and "recon-final.xlsx" in r.text, f"{r.status_code} {r.text[:300]}")
 
+        print("\n-- 9. A count corrected as at the sheet's date, not today --")
+        # Pak Trade, Dec 2026: 641 units added on 3 Dec were counted into the
+        # October correction, because "set" measured the change against today.
+        widget = item(f"RECON WIDGET {tag}", "8481.2000")
+        r = requests.post(f"{api}/stock/opening", headers=h, timeout=60, json={
+            "companyId": cid, "itemTypeId": widget, "quantity": 100, "valueExcludingTax": 10000,
+            "salesTaxRate": 18, "asOfDate": "2026-07-01"})
+        check("widget opening set", r.ok, r.text[:200])
+        r = requests.post(f"{api}/stock/adjust", headers=h, timeout=120, json={
+            "companyId": cid, "itemTypeId": widget, "mode": "delta", "delta": 5, "movementDate": "2026-10-10",
+            "notes": "found after the September count"})
+        check("five units come in after the month end", r.ok, f"{r.status_code} {r.text[:200]}")
+        wreq = {"asOf": "2026-09-30", "sourceFile": "widget.xlsx", "replaceEarlierReconcile": True,
+                "useSheetQuantityItemTypeIds": [widget],
+                "rows": [row(20, "GD-W1", "8481.2000", f"RECON WIDGET {tag}", 80, 8000)]}
+        r = requests.post(f"{api}/stock/company/{cid}/reconcile/apply", headers=h, json=wreq, timeout=300)
+        check("the September count of 80 applies", r.ok and r.json().get("applied") is True, f"{r.status_code} {r.text[:300]}")
+        on = {x["itemTypeId"]: x for x in requests.get(f"{api}/stock/company/{cid}/onhand", headers=h, timeout=60).json()}
+        check("today holds the count plus what came in since (80 + 5)", near(on[widget]["onHand"], 85, 1e-4), str(on[widget]["onHand"]))
+        mv = requests.get(f"{api}/stock/company/{cid}/movements", headers=h, timeout=60,
+                          params={"itemTypeId": widget, "pageSize": 50}).json().get("items", [])
+        check("the correction is 20 out, dated the sheet's month end",
+              any(m["sourceType"] == "Adjustment" and m["movementDate"][:10] == "2026-09-30" and near(m["quantity"], 20, 1e-4) for m in mv),
+              str([(m["sourceType"], m["movementDate"][:10], m["quantity"]) for m in mv]))
+
         print("\n-- 5. A company that does not exist --")
         # Cross-company access is pinned in test_tenant_isolation.py suite 21;
         # here the seed admin passes the access guard and the request must still
