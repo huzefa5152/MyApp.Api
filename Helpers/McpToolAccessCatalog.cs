@@ -52,6 +52,7 @@ public static class McpToolAccessCatalog
         new("search_invoices", "Sales", "Find invoices", new[] { "bills.list.view", "invoices.list.view" }),
         new("get_invoice", "Sales", "Read an invoice", new[] { "bills.list.view", "invoices.list.view" }),
         new("prepare_bill", "Sales", "Prepare an invoice (and any new catalog items on it)", new[] { "bills.manage.create", "bills.manage.create.standalone", "bills.manage.update" }, McpScopes.Bills, Write: true),
+        new("prepare_invoice_po", "Sales", "Prepare an invoice's customer PO number and date", new[] { "bills.manage.update" }, McpScopes.Bills, Write: true),
         new("validate_bill_fbr", "Sales", "Validate an invoice with FBR (never submits)", new[] { "invoices.fbr.validate" }, McpScopes.FbrValidate),
 
         new("search_purchase_bills", "Purchases", "Find purchase bills", new[] { "purchasebills.list.view" }),

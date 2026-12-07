@@ -72,6 +72,38 @@ namespace MyApp.Api.Controllers
             return result;
         }
 
+        // PATCH /api/invoices/{id}/po: bills.manage.update, against the invoice's STORED company and division.
+        private async Task<Built> BuildInvoicePoAsync(int companyId, JsonElement args)
+        {
+            await Need("bills.manage.update");
+            var bill = await OwnBillAsync(companyId, IdArg(args, "invoiceId"));
+            await AssertDivisionWriteAsync(companyId, bill.DivisionId);
+            if (bill.IsCancelled) throw new ToolError("A voided invoice cannot be changed.");
+            if (bill.DocumentType is 9 or 10) throw new ToolError("A credit or debit note has no PO of its own.");
+            if (bill.ChallanNumbers.Count > 0) throw new ToolError("This invoice takes its PO from its delivery challans. Change it on the challan.");
+            var number = OptText(args, "poNumber", 100) is { Length: > 0 } n ? n : null;
+            var date = DateArg(args, "poDate");
+            if (number == null && date != null) throw new ToolError("Give the poNumber for this poDate.");
+            if (number == null) date = null;
+            var preview = new
+            {
+                invoiceId = bill.Id,
+                bill.InvoiceNumber,
+                filedWithFbr = bill.FbrStatus == "Submitted",
+                before = new { bill.PoNumber, poDate = Ymd(bill.PoDate) },
+                after = new { poNumber = number, poDate = Ymd(date) },
+            };
+            return new Built(preview,
+                number == null ? $"Take the PO off invoice #{bill.InvoiceNumber} in company {companyId}"
+                    : $"Set the PO of invoice #{bill.InvoiceNumber} in company {companyId} to {number}{(date == null ? "" : $" dated {date:yyyy-MM-dd}")}",
+                async () =>
+                {
+                    var u = await Svc<IInvoiceService>().UpdatePoAsync(bill.Id, number, date, User.Identity?.Name)
+                        ?? throw new ToolError("The invoice no longer exists.");
+                    return ($"Invoice:{u.Id}", $"Invoice #{u.InvoiceNumber}: PO {(string.IsNullOrEmpty(u.PoNumber) ? "removed" : $"set to {u.PoNumber}")}");
+                });
+        }
+
         private void AddSalesWriteTools(List<Tool> t)
         {
             var party = new Dictionary<string, object>
@@ -144,6 +176,9 @@ namespace MyApp.Api.Controllers
                         idempotencyKey = IdemProp,
                     }, "companyId"),
                     Build: BuildBillAsync, PerHour: 10, Noun: "bills"),
+                new("prepare_invoice_po", "Prepare setting the customer's PO number and date on an invoice with no delivery challan, filed with FBR or not (FBR is not sent the PO, so the filing does not change). A blank poNumber takes the PO off; a poDate needs a poNumber. An invoice made from challans takes its PO from the challans.",
+                    Obj(new { companyId = CompanyProp, invoiceId = Int("From search_invoices or get_invoice."), poNumber = Str(100), poDate = DateProp, idempotencyKey = IdemProp }, "companyId", "invoiceId", "poNumber"),
+                    Build: BuildInvoicePoAsync, PerHour: 30, Noun: "invoice PO changes"),
                 new("validate_bill_fbr", "Validate a bill with FBR (PRAL's validate endpoint) and return FBR's verdict and item errors. Never submits and issues no FBR number. Uses the company's own FBR token, so it is capped per hour.",
                     Obj(new { companyId = CompanyProp, invoiceId = Int(), scenarioId = Str(10, "Optional FBR scenario such as SN001.") }, "companyId", "invoiceId"),
                     Read: ValidateBillFbrAsync),

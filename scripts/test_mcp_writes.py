@@ -217,7 +217,8 @@ cycle(T, "challan delivering a sales order", "prepare_challan", {"companyId": A,
 res = cycle(T, "challan from items", "prepare_challan", {"companyId": A, "clientId": client_a, "deliveryDate": TODAY,
             "items": [{"description": f"MCP deliver {RUN}", "quantity": "1", "unit": "Pcs", "itemTypeId": item_a}]}, "DeliveryChallans", f"CompanyId = {A}")
 challan_id = int(res["resultRef"].split(":")[1]) if res else None
-cycle(T, "standalone bill", "prepare_bill", {"companyId": A, "clientId": client_a, "items": line}, "Invoices", f"CompanyId = {A}")
+res = cycle(T, "standalone bill", "prepare_bill", {"companyId": A, "clientId": client_a, "items": line}, "Invoices", f"CompanyId = {A}")
+sb_id = int(res["resultRef"].split(":")[1]) if res else None
 ch = json.loads(call(T, "get_challan", {"companyId": A, "challanId": challan_id})[1]) if challan_id else {"lines": {"items": []}}
 prices = [{"deliveryItemId": l["deliveryItemId"], "unitPrice": "750"} for l in ch["lines"]["items"]]
 res = cycle(T, "bill from a challan", "prepare_bill", {"companyId": A, "clientId": client_a, "challanIds": [challan_id], "prices": prices}, "Invoices", f"CompanyId = {A}")
@@ -226,6 +227,24 @@ check("…the challan is now billed", challan_id and one(f"SELECT COUNT(*) FROM 
 refused, text = call(T, "prepare_bill", {"companyId": A, "clientId": client_a, "challanIds": [challan_id], "prices": prices})
 check("…and cannot be billed twice", refused and "cannot be billed" in text, text)
 refused, text = call(T, "prepare_bill", {"companyId": A, "clientId": client_a, "date": "2099-01-01", "items": line})
+
+# The customer's PO on an invoice with no challan, filed with FBR or not (2026-12-07).
+if sb_id:
+    po_of = lambda: (sql(f"SELECT ISNULL(PoNumber, '') + '|' + ISNULL(CONVERT(varchar(10), PoDate, 23), '') FROM Invoices WHERE Id = {sb_id}") or [""])[0]
+    plan, ptext = prepare(T, "prepare_invoice_po", {"companyId": A, "invoiceId": sb_id, "poNumber": f"PO-{RUN}", "poDate": "2026-11-20"})
+    check("invoice PO: prepares and saves nothing", plan and po_of() == "|", (ptext, po_of()))
+    res, ptext = commit(T, plan) if plan else (None, ptext)
+    check("invoice PO: commit sets the number and date", res and po_of() == f"PO-{RUN}|2026-11-20", (ptext, po_of()))
+    sql(f"UPDATE Invoices SET FbrStatus = 'Submitted', FbrIRN = 'MCPPO{RUN}' WHERE Id = {sb_id}")
+    plan, ptext = prepare(T, "prepare_invoice_po", {"companyId": A, "invoiceId": sb_id, "poNumber": ""})
+    res, ptext = commit(T, plan) if plan else (None, ptext)
+    check("invoice PO: a filed invoice's PO is taken off with a blank number", res and po_of() == "|", (ptext, po_of()))
+    sql(f"UPDATE Invoices SET FbrStatus = NULL, FbrIRN = NULL WHERE Id = {sb_id}")
+    po_refused, po_text = call(T, "prepare_invoice_po", {"companyId": A, "invoiceId": sb_id, "poNumber": "", "poDate": "2026-11-20"})
+    check("invoice PO: a date without a number is refused", po_refused, po_text)
+if bill_id:
+    po_refused, po_text = call(T, "prepare_invoice_po", {"companyId": A, "invoiceId": bill_id, "poNumber": "X"})
+    check("invoice PO: an invoice from a challan is refused", po_refused and "challan" in po_text, po_text)
 
 
 # Further tax: with no rate given an agent's bill starts where the bill form
@@ -356,6 +375,7 @@ b_order = one(f"SELECT TOP 1 Id FROM SalesOrders WHERE CompanyId = {B}")
 cases = [
     ("bill for B's customer", "prepare_bill", {"companyId": A, "clientId": client_b, "items": line}),
     ("bill of B's challan", "prepare_bill", {"companyId": A, "clientId": client_a, "challanIds": [b_challan], "prices": [{"deliveryItemId": 1, "unitPrice": "1"}]}),
+    ("PO on B's invoice", "prepare_invoice_po", {"companyId": A, "invoiceId": b_bill, "poNumber": "X"}),
     ("receipt allocating B's bill", "prepare_receipt", {"companyId": A, "clientId": client_a, "amount": "10", "allocations": [{"invoiceId": b_bill, "amount": "10"}]}),
     ("charge on B's GD", "prepare_gd_charge", {"companyId": A, "gdId": b_gd, "action": "add", "kind": "freight", "amount": "1"}),
     ("correction of B's GD", "prepare_gd_line_correction", {"companyId": A, "gdId": b_gd, "lineId": b_line, "reason": "x"}),
