@@ -249,7 +249,7 @@ def main() -> int:
         st, adj = http("POST", "/api/stock/adjust", base, token=token, body={
             "companyId": cid, "itemTypeId": item_id,
             "mode": "delta", "delta": -5,
-            "movementDate": today, "note": "breakage",
+            "movementDate": today, "notes": "breakage",
         })
         check("4: stock adjustment recorded", st in (200, 201), f"{st} {adj}")
         assert_invariant(base, token, cid, "4: after an adjustment")
@@ -278,7 +278,7 @@ def main() -> int:
         http("POST", "/api/stock/adjust", base, token=token, body={
             "companyId": cid, "itemTypeId": item_id,
             "mode": "delta", "delta": 0, "valueDelta": 0,
-            "movementDate": today, "note": "no-op re-trigger",
+            "movementDate": today, "notes": "no-op re-trigger",
         })
         after = inventory_account_balance(base, token, cid)
         check("6: a no-op repost changes nothing", approx(before, after),
@@ -331,7 +331,7 @@ def main() -> int:
         st, _ = http("POST", "/api/stock/adjust", base, token=token, body={
             "companyId": 999999999, "itemTypeId": item_id,
             "mode": "delta", "delta": 0, "valueDelta": -1,
-            "movementDate": today, "isValuationCorrection": True,
+            "movementDate": today, "notes": "probe", "isValuationCorrection": True,
         })
         check("9: a correction for an unknown company is refused", st in (400, 403, 404), f"{st}")
 

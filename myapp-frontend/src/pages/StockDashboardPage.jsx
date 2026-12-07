@@ -3120,13 +3120,14 @@ export default function StockDashboardPage() {
               onChange={(e) => setAdjustDraft({ ...adjustDraft, movementDate: e.target.value })}
             />
           </Field>
-          <Field label="Notes">
+          <Field label="Reason (required)">
             <input
               type="text"
+              required
               style={mInput}
               value={adjustDraft.notes}
               onChange={(e) => setAdjustDraft({ ...adjustDraft, notes: e.target.value })}
-              placeholder="e.g. count correction, breakage (required when the value changes)"
+              placeholder="e.g. count correction, breakage, sold before the invoice was typed"
             />
           </Field>
           {/* Decides where the books post it: a loss of the period is an

@@ -915,6 +915,25 @@
         /// <summary>Earlier reconciles of the same month end. Apply is refused
         /// until the operator confirms this sheet replaces them.</summary>
         public List<StockReconcileEarlierDto> EarlierReconciles { get; set; } = new();
+        /// <summary>When the company was last reconciled to a stock sheet (any
+        /// month), and the hand adjustments entered since. Shown so the
+        /// operator sees what this sheet is about to overwrite.</summary>
+        public DateTime? LastReconciledAt { get; set; }
+        public List<StockReconcileAdjustmentDto> AdjustmentsSinceLastReconcile { get; set; } = new();
+    }
+
+    public class StockReconcileAdjustmentDto
+    {
+        public int MovementId { get; set; }
+        public int ItemTypeId { get; set; }
+        public string ItemTypeName { get; set; } = "";
+        public DateTime MovementDate { get; set; }
+        public DateTime EnteredAt { get; set; }
+        /// <summary>Signed: + in, - out.</summary>
+        public decimal Quantity { get; set; }
+        public decimal ValueChangeExcludingTax { get; set; }
+        public string? Notes { get; set; }
+        public bool OnThisSheet { get; set; }
     }
 
     /// <summary>One GD line an item holds now (a FIFO pool), for the split tool.</summary>

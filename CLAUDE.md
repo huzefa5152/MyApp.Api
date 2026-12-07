@@ -1685,11 +1685,18 @@ GD panel and Excel export all say which GDs it took.
      later sheet wins for every item it lists; an item only the earlier sheet
      listed keeps its values.
   3. **A value correction says why, and in which month** -- `POST /stock/adjust`
-     refuses a value change with no Notes, and answers 409 `after_stock_sheet` for
-     one dated in a LATER month than the item's last stock-sheet match unless
-     `ConfirmAfterStockSheet` (the screen asks; reconcile and split pass it).
+     refuses ANY adjustment with no Notes (quantity too since 2026-12-08: 33 of
+     the importer's 71 hand adjustments carried none), and answers 409
+     `after_stock_sheet` for a value change dated in a LATER month than the
+     item's last stock-sheet match unless `ConfirmAfterStockSheet` (the screen
+     asks; reconcile and split pass it).
   MCP `prepare_stock_reconcile` takes both confirmations and lists both checks in
-  its refusal; `prepare_stock_adjustment` takes `confirmAfterStockSheet`.
+  its refusal; `prepare_stock_adjustment` requires `notes` and takes
+  `confirmAfterStockSheet`. The plan also lists the hand adjustments entered
+  since the company's last reconcile (`AdjustmentsSinceLastReconcile`:
+  Adjustment movements and Revaluations that are not restatements), so the
+  operator sees what the sheet is about to overwrite. Informational, never
+  blocking.
 - **A difference against a consultant's sheet is traced, then fixed at the
   invoice, then reconciled** -- the `reconcile-stock-sheet` skill, with the
   read-only tools in `scripts/stock_sheet_check` (sheet reader, stock reader,

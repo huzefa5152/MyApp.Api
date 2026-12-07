@@ -2046,6 +2046,7 @@ def main():
             adj = requests.post(f"{api}/stock/adjust", headers=h, timeout=30, json={
                 "companyId": blk_co, "itemTypeId": blk_item_id, "mode": "set",
                 "targetActualCostExcludingTax": (blk_balance.get("actualCostExcludingTax") or 0) + 1,
+                "notes": "landed cost recounted",
             })
             check("16d: the stock adjustment itself succeeds", adj.ok, f"http {adj.status_code}: {adj.text[:200]}")
 
@@ -2260,6 +2261,7 @@ def main():
             # grid/export checks above, so those checks stay exact) ----------
             adj = requests.post(f"{api}/stock/adjust", headers=h, timeout=30, json={
                 "companyId": ac_co, "itemTypeId": ac_item, "mode": "delta", "delta": -5,
+                "notes": "breakage",
             })
             check("17: a stock movement is recorded for the drill-down to redact",
                   adj.ok, f"http {adj.status_code}: {adj.text[:200]}")

@@ -1769,14 +1769,16 @@ namespace MyApp.Api.Controllers
                 });
             }
 
-            // A change of stock VALUE says why, and one dated in a later month
-            // than the item's last stock-sheet match is confirmed: a correction
-            // to that sheet belongs on its date, or the sheet's month stays
-            // wrong (AY, 4 Dec 2026: an October value fixed in December).
+            // Every adjustment says why (2026-12-08: 33 of 71 hand adjustments
+            // on the importer carried no note, and nobody could say later what
+            // they had corrected). A change of stock VALUE dated in a later
+            // month than the item's last stock-sheet match is also confirmed: a
+            // correction to that sheet belongs on its date, or the sheet's month
+            // stays wrong (AY, 4 Dec 2026: an October value fixed in December).
+            if (string.IsNullOrWhiteSpace(dto.Notes))
+                return BadRequest(new { error = "Say why the stock changes (Notes)." });
             if (valueDelta != 0m)
             {
-                if (string.IsNullOrWhiteSpace(dto.Notes))
-                    return BadRequest(new { error = "Say why the stock value changes (Notes)." });
                 if (!dto.ConfirmAfterStockSheet)
                 {
                     var match = await _context.StockRestatementLines.AsNoTracking()
@@ -2438,6 +2440,38 @@ namespace MyApp.Api.Controllers
                     + string.Join(", ", plan.EarlierReconciles.Select(e => $"\"{e.SourceFile}\" ({e.EnteredAt:dd-MM-yyyy})"))
                     + ". Confirm this sheet replaces it: every item on this sheet takes this sheet's values.");
             }
+
+            // The hand adjustments entered since the last reconcile, so the
+            // operator sees what this sheet is about to overwrite (2026-12-08:
+            // 71 of them between the importer's monthly reconciles, 33 unexplained).
+            var last = await _context.StockRestatementLines.AsNoTracking()
+                .Where(l => l.CompanyId == companyId && l.SourceFile != null)
+                .OrderByDescending(l => l.StockMovementId)
+                .Select(l => new { l.StockMovementId, l.StockMovement.CreatedAt })
+                .FirstOrDefaultAsync();
+            plan.LastReconciledAt = last?.CreatedAt;
+            var sinceId = last?.StockMovementId ?? 0;
+            var onSheet = plan.Items.Select(i => i.ItemTypeId).ToHashSet();
+            var itemNames = rows.ToDictionary(r => r.ItemTypeId, r => r.ItemTypeName);
+            plan.AdjustmentsSinceLastReconcile = (await _context.StockMovements.AsNoTracking()
+                .Where(m => m.CompanyId == companyId && m.Id > sinceId
+                    && (m.SourceType == StockMovementSourceType.Adjustment
+                        || (m.SourceType == StockMovementSourceType.Revaluation
+                            && !_context.StockRestatementLines.Any(l => l.StockMovementId == m.Id))))
+                .OrderBy(m => m.Id)
+                .ToListAsync())
+                .Select(m => new StockReconcileAdjustmentDto
+                {
+                    MovementId = m.Id,
+                    ItemTypeId = m.ItemTypeId,
+                    ItemTypeName = itemNames.GetValueOrDefault(m.ItemTypeId) ?? $"item #{m.ItemTypeId}",
+                    MovementDate = m.MovementDate,
+                    EnteredAt = m.CreatedAt,
+                    Quantity = m.Direction == StockMovementDirection.Out ? -m.Quantity : m.Quantity,
+                    ValueChangeExcludingTax = m.ValueAdjustmentExcludingTax ?? 0m,
+                    Notes = m.Notes,
+                    OnThisSheet = onSheet.Contains(m.ItemTypeId),
+                }).ToList();
             return (null, plan);
         }
 

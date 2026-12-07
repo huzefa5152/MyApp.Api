@@ -403,7 +403,7 @@ status_check(S, "dana stock on-hand (scoped SQL) → 200", status, 200)
 status, _ = request("GET", f"/api/stock/company/{cid}/movements", token=dana)
 status_check(S, "dana stock movements (scoped SQL) → 200", status, 200)
 status, _ = request("POST", "/api/stock/adjust", token=dana,
-                    body={"companyId": cid, "itemTypeId": 1, "delta": 5, "movementDate": "2026-07-04T00:00:00"})
+                    body={"companyId": cid, "itemTypeId": 1, "delta": 5, "movementDate": "2026-07-04T00:00:00", "notes": "probe"})
 status_check(S, "dana stock adjustment → 403 (company-level write)", status, 403)
 
 S = "unrestrict-flow"

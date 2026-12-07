@@ -397,6 +397,52 @@ export default function StockReconcilePage() {
             </section>
           )}
 
+          {(plan.adjustmentsSinceLastReconcile || []).length > 0 && (
+            <section style={st.card}>
+              <h2 style={st.h2}>
+                <MdWarningAmber color="#8a4b00" style={{ flexShrink: 0 }} />
+                {` Stock adjustments since the last reconcile (${plan.adjustmentsSinceLastReconcile.length})`}
+              </h2>
+              <p style={st.muted}>
+                {plan.lastReconciledAt
+                  ? `Entered by hand since ${new Date(plan.lastReconciledAt).toLocaleDateString()}. `
+                  : "Entered by hand; this company has not been reconciled before. "}
+                For an item on this sheet, reconciling replaces what the adjustment did. Check each
+                one is on the consultant&rsquo;s sheet, or ask why it was made.
+              </p>
+              <div style={{ overflowX: "auto" }}>
+                <table style={st.table}>
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Item</th>
+                      <th style={st.num}>Qty</th>
+                      <th style={st.num}>Value</th>
+                      <th>Reason</th>
+                      <th>On this sheet</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {plan.adjustmentsSinceLastReconcile.map((a) => (
+                      <tr key={a.movementId}>
+                        <td>{new Date(a.movementDate).toLocaleDateString()}</td>
+                        <td>{a.itemTypeName}</td>
+                        <td style={st.num}>{a.quantity ? qty(a.quantity) : ""}</td>
+                        <td style={st.num}>
+                          {a.valueChangeExcludingTax ? money(a.valueChangeExcludingTax) : ""}
+                        </td>
+                        <td>
+                          {a.notes || <strong style={{ color: "#b71c1c" }}>No reason given</strong>}
+                        </td>
+                        <td>{a.onThisSheet ? "Yes" : "No"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
           {plan.unmatched.length > 0 && (
             <section style={st.card}>
               <h2 style={st.h2}>

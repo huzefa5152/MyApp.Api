@@ -84,7 +84,7 @@ namespace MyApp.Api.Controllers
                     Read: CheckBillStockCostAsync),
                 new("get_stock_tie_out", "Month-end tie-out: stock screen vs the Inventory account vs Annex-H1, and GD balances vs Import Clearing, with the reasons for any difference.",
                     Obj(new { companyId = CompanyProp, month = Str(7, "yyyy-MM; default the current month.") }, "companyId"), Read: GetStockTieOutAsync),
-                new("prepare_stock_adjustment", "Prepare a stock correction for damaged, lost or miscounted goods: mode 'set' gives the figures it should be (quantity and/or value), 'delta' gives the change. isValuationCorrection=true when this fixes an earlier wrong figure (opening or imported value, onboarding count) — posted to equity; false (default) for a loss of the period — posted to the Inventory adjustments expense. A SOLD item needs its sale bill, not an adjustment. Nothing is saved until commit_action.",
+                new("prepare_stock_adjustment", "Prepare a stock correction for damaged, lost or miscounted goods: mode 'set' gives the figures it should be (quantity and/or value), 'delta' gives the change. isValuationCorrection=true when this fixes an earlier wrong figure (opening or imported value, onboarding count) — posted to equity; false (default) for a loss of the period — posted to the Inventory adjustments expense. notes (the reason) is required. A SOLD item needs its sale bill, not an adjustment. Nothing is saved until commit_action.",
                     Obj(new
                     {
                         companyId = CompanyProp, itemTypeId = Int(), mode = new { type = "string", @enum = new[] { "set", "delta" } },
@@ -92,7 +92,7 @@ namespace MyApp.Api.Controllers
                         unitCostExcludingTax = MoneyProp, salesTaxRate = new { type = "string" }, movementDate = DateProp, notes = Str(500), isValuationCorrection = new { type = "boolean" },
                         confirmAfterStockSheet = new { type = "boolean", description = "A value change dated in a later month than the item's last stock-sheet match is refused unless true. A correction to that sheet belongs on its date." },
                         idempotencyKey = IdemProp,
-                    }, "companyId", "itemTypeId", "mode"),
+                    }, "companyId", "itemTypeId", "mode", "notes"),
                     Build: BuildStockAdjustmentAsync, PerHour: 30, Noun: "stock adjustments"),
                 new("prepare_invoice_stock_by_amount", "Prepare making an invoice entered before invoices sold by amount (CLAUDE.md 5b-24) take its AMOUNT out of stock instead of the quantity typed on it, the rule every newer invoice follows. Use it when check_bill_stock_cost shows an old invoice whose stock cost is far from what it billed. The ERP works out each item's quantity from the FIFO walk; the invoice, its print and its FBR filing do not change, and an item may go below zero until its GD arrives. Refused for an invoice that already sells by amount, a note, a voided or FBR-cancelled invoice, an invoice with a note against it, and a locked period. Nothing is saved until commit_action.",
                     Obj(new { companyId = CompanyProp, invoiceId = Int("From search_invoices or check_bill_stock_cost."), idempotencyKey = IdemProp }, "companyId", "invoiceId"),
@@ -246,6 +246,7 @@ namespace MyApp.Api.Controllers
             };
             if (mode == "set" && dto.TargetQuantity == null && dto.TargetValueExcludingTax == null) throw new ToolError("Give targetQuantity and/or targetValueExcludingTax.");
             if (mode == "delta" && dto.Delta == 0m && dto.ValueDelta is null or 0m) throw new ToolError("Give a quantity change (delta) and/or a value change (valueDelta).");
+            if (string.IsNullOrWhiteSpace(dto.Notes)) throw new ToolError("notes is required: say why the stock changes.");
             var name = await _context.ItemTypes.AsNoTracking().Where(i => i.Id == item).Select(i => i.Name).FirstAsync();
             var preview = new
             {

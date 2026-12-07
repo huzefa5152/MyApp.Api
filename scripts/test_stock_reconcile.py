@@ -226,9 +226,26 @@ def main():
         check("confirmed, it is recorded", r.ok, f"{r.status_code} {r.text[:200]}")
         r = adjust(movementDate="2026-09-30", notes="corrects the September sheet", valueDelta=-100)
         check("a correction dated on the sheet's own date needs no confirmation", r.ok, f"{r.status_code} {r.text[:200]}")
-        r = requests.post(f"{api}/stock/adjust", headers=h, timeout=120, json={
-            "companyId": cid, "itemTypeId": pump, "mode": "delta", "delta": 1, "movementDate": "2026-10-15"})
-        check("a quantity-only change needs neither", r.ok, f"{r.status_code} {r.text[:200]}")
+        # 2026-12-08: a quantity change says why too (33 of 71 hand
+        # adjustments on the importer carried no note).
+        qty_only = {"companyId": cid, "itemTypeId": pump, "mode": "delta", "delta": 1, "movementDate": "2026-10-15"}
+        r = requests.post(f"{api}/stock/adjust", headers=h, timeout=120, json=qty_only)
+        check("a quantity change with no reason is refused", r.status_code == 400 and "why" in r.text,
+              f"{r.status_code} {r.text[:200]}")
+        r = requests.post(f"{api}/stock/adjust", headers=h, timeout=120, json={**qty_only, "notes": "found in the store"})
+        check("with a reason it needs no confirmation", r.ok, f"{r.status_code} {r.text[:200]}")
+
+        # 2026-12-08: the plan lists the hand adjustments since the last
+        # reconcile, so the operator sees what the sheet will overwrite.
+        p = requests.post(f"{api}/stock/company/{cid}/reconcile/plan", headers=h, timeout=300,
+                          json={**req, "replaceEarlierReconcile": True}).json()
+        since = p.get("adjustmentsSinceLastReconcile") or []
+        reasons = [a.get("notes") for a in since]
+        check("the plan lists the adjustments since the last reconcile, with their reasons",
+              p.get("lastReconciledAt") and {"a new change in October", "corrects the September sheet",
+                                              "found in the store"} <= set(reasons)
+              and all(a.get("onThisSheet") for a in since if a.get("itemTypeId") == pump),
+              str(since)[:400])
 
         # The month reconciled again: the question names the NEWEST sheet (AY, 7 Dec 2026
         # named the draft both sheets replaced).
