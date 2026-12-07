@@ -47,6 +47,7 @@ import CorrectionWizard from "../Components/CorrectionWizard";
 import FbrResetModal from "../Components/FbrResetModal";
 import FbrRecordManualModal from "../Components/FbrRecordManualModal";
 import InvoiceDescriptionsModal from "../Components/InvoiceDescriptionsModal";
+import InvoicePoModal from "../Components/InvoicePoModal";
 import ViewModeToggle from "../Components/ViewModeToggle";
 import InvoiceActionBar, { InvoiceFbrChip } from "../Components/InvoiceActionBar";
 import { buildInvoiceActions, statusReason, fbrChip, isFiled } from "../utils/invoiceActions";
@@ -251,6 +252,7 @@ export default function InvoicePage({ mode = "invoices" }) {
   // Invoice being recorded as filed by hand on FBR's portal (null when closed).
   const [manualTarget, setManualTarget] = useState(null);
   const [descriptionsTarget, setDescriptionsTarget] = useState(null);
+  const [poTarget, setPoTarget] = useState(null);
   const [showForm, setShowForm] = useState(false);
   // Separate visibility flag for the "Create Bill (No Challan)" modal so
   // it doesn't share state with the regular New Bill flow.
@@ -1040,6 +1042,7 @@ export default function InvoicePage({ mode = "invoices" }) {
     ({
       edit: () => setEditingId(inv.id),
       editDescriptions: () => setDescriptionsTarget(inv),
+      editPo: () => setPoTarget(inv),
       print: () => handlePrintTax(inv),
       view: () => setViewingId(inv.id),
       pdf: () => handleExportTaxPdf(inv),
@@ -1988,6 +1991,20 @@ export default function InvoicePage({ mode = "invoices" }) {
               `${docName} #${done.invoiceNumber}: ${n} description${n === 1 ? "" : "s"} updated.`,
               "success",
             );
+          }}
+        />
+      )}
+
+      {poTarget && (
+        <InvoicePoModal
+          invoice={poTarget}
+          docName={docName}
+          onClose={() => setPoTarget(null)}
+          onDone={() => {
+            const done = poTarget;
+            setPoTarget(null);
+            if (selectedCompany) fetchInvoices(selectedCompany.id, page);
+            notify(`${docName} #${done.invoiceNumber}: PO saved.`, "success");
           }}
         />
       )}

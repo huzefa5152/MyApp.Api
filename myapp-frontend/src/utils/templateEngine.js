@@ -261,6 +261,7 @@ export const MERGE_FIELDS = {
     { field: "{{fmtDate date}}", label: "Invoice Date" },
     { field: "{{join challanNumbers}}", label: "Challan Numbers" },
     { field: "{{poNumber}}", label: "PO Number" },
+    { field: "{{fmtDate poDate}}", label: "PO Date" },
     { field: "{{gstRate}}", label: "GST Rate %" },
     { field: "{{fmtDec subtotal}}", label: "Subtotal" },
     { field: "{{fmtDec gstAmount}}", label: "GST Amount" },

@@ -480,5 +480,22 @@ check("a hand-filed invoice keeps its full Edit instead", () => {
   assert.ok(k.includes("edit") && !k.includes("editDescriptions"), k.join(","));
 });
 
+// The customer's PO can be set filed or not; FBR is not sent it (2026-12-07).
+check("filed and unfiled invoices both offer the PO", () => {
+  assert.ok(keys(filed, ctx()).includes("editPo"));
+  assert.ok(keys(unfiled, ctx()).includes("editPo"));
+});
+check("the PO action reads Add PO, or Edit PO once one is set", () => {
+  const label = (inv) => buildInvoiceActions(inv, ctx()).find((x) => x.key === "editPo")?.label;
+  assert.equal(label(unfiled), "Add PO");
+  assert.equal(label({ ...unfiled, poNumber: "4500123" }), "Edit PO");
+});
+check("no PO action without the edit key, on a voided invoice, a note or a challan invoice", () => {
+  assert.ok(!keys(unfiled, ctx({ perms: { ...all, canEdit: false } })).includes("editPo"));
+  assert.ok(!keys({ ...unfiled, isCancelled: true }, ctx()).includes("editPo"));
+  assert.ok(!keys({ ...filed, documentType: 10 }, ctx()).includes("editPo"));
+  assert.ok(!keys({ ...unfiled, challanNumbers: [12] }, ctx()).includes("editPo"));
+});
+
 console.log(`\n${pass}/${pass + failures.length} checks passed`);
 if (failures.length) process.exit(1);

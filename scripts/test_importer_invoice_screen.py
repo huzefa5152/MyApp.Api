@@ -640,6 +640,66 @@ def suite_descriptions_after_filing(base, token):
     check("an invoice that does not exist is 404", st == 404, f"{st} {body}")
 
 
+def suite_po(base, token):
+    """The customer's PO number and date on an invoice with no challan, filed or
+    not (2026-12-07). FBR is not sent the PO, so the filing does not move."""
+    print("\n== Customer PO on an invoice ==")
+    co = make_company(base, token, f"_test_po {SUFFIX}")
+    cl = make_client(base, token, co["id"])
+    it = make_item(base, token, co["id"], f"PO Item {SUFFIX}")
+    lines = [{"itemTypeId": it["id"], "description": "Valve", "quantity": 2, "uom": UNIT, "unitPrice": 500}]
+    st, inv = standalone(base, token, co, cl, lines)
+    if not check("an invoice", st in (200, 201), f"{st} {inv}"):
+        return
+    po = lambda body, tok=token, iid=inv["id"]: http("PATCH", f"/api/invoices/{iid}/po", base, token=tok, body=body)
+
+    st, upd = po({"poNumber": "  4500123  ", "poDate": "2026-11-20"})
+    check("an unfiled invoice takes a PO number and date", st == 200 and upd.get("poNumber") == "4500123"
+          and str(upd.get("poDate", "")).startswith("2026-11-20"), f"{st} {str(upd)[:200]}")
+    st, tax = http("GET", f"/api/invoices/{inv['id']}/print/tax-invoice", base, token=token)
+    check("the tax invoice print carries the PO number and date",
+          st == 200 and tax.get("poNumber") == "4500123" and str(tax.get("poDate", "")).startswith("2026-11-20"),
+          f"{st} {({k: tax.get(k) for k in ('poNumber', 'poDate')} if isinstance(tax, dict) else tax)}")
+    st, body = po({"poNumber": "", "poDate": "2026-11-20"})
+    check("a date without a number is refused", st == 400, f"{st} {body}")
+    st, body = po({"poNumber": "x" * 101})
+    check("a PO number over 100 characters is refused", st == 400, f"{st} {body}")
+
+    st, body = http("POST", f"/api/fbr/{inv['id']}/reset-submission", base, token=token,
+                    body={"mode": "recordManual", "manualFbrInvoiceNumber": "PO-1", "reason": "filed for the PO test"})
+    if not check("the invoice is filed", st == 200, f"{st} {body}"):
+        return
+    st, before = http("GET", f"/api/invoices/{inv['id']}", base, token=token)
+    st, upd = po({"poNumber": "4500999", "poDate": "2026-11-25"})
+    check("a filed invoice's PO changes", st == 200 and upd.get("poNumber") == "4500999", f"{st} {str(upd)[:200]}")
+    st, after = http("GET", f"/api/invoices/{inv['id']}", base, token=token)
+    check("it stays filed with the same totals",
+          after.get("fbrStatus") == "Submitted" and after.get("fbrInvoiceNumber") == "PO-1"
+          and (after["subtotal"], after["gstAmount"], after["grandTotal"]) == (before["subtotal"], before["gstAmount"], before["grandTotal"]),
+          {k: after.get(k) for k in ("fbrStatus", "fbrInvoiceNumber", "grandTotal")})
+    st, upd = po({"poNumber": "   "})
+    check("a blank number clears the PO and its date", st == 200 and not upd.get("poNumber") and not upd.get("poDate"),
+          f"{st} {({k: upd.get(k) for k in ('poNumber', 'poDate')} if isinstance(upd, dict) else upd)}")
+
+    st, body = http("PATCH", "/api/invoices/999999999/po", base, token=token, body={"poNumber": "1"})
+    check("an invoice that does not exist is 404", st == 404, f"{st} {body}")
+
+    other = make_company(base, token, f"_test_po_other {SUFFIX}")
+    role_name = f"PO Editor {SUFFIX}"
+    st, role = http("POST", "/api/roles", base, token=token, body={
+        "name": role_name, "description": "PO test", "permissionKeys": ["bills.list.view", "bills.manage.update"]})
+    uname = f"poedit_{SUFFIX}"
+    st2, user = http("POST", "/api/users", base, token=token, body={
+        "username": uname, "password": "test1234", "fullName": "PO Test",
+        "role": role_name, "roleIds": [role["id"]], "companyIds": [other["id"]]})
+    if not check("a user of another company", st in (200, 201) and st2 in (200, 201), f"{st} {role} {st2} {user}"):
+        return
+    ut = login(base, uname, "test1234")
+    st, body = po({"poNumber": "STOLEN"}, tok=ut)
+    st2, now = http("GET", f"/api/invoices/{inv['id']}", base, token=token)
+    check("another company's user is refused and nothing changes", st == 403 and not now.get("poNumber"), f"{st} {body} {now.get('poNumber')}")
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--base", default="http://localhost:5195")
@@ -653,6 +713,7 @@ def main():
     suite_filed_manually(a.base, token)
     suite_filed_at_create(a.base, token)
     suite_descriptions_after_filing(a.base, token)
+    suite_po(a.base, token)
     print(f"\n{PASSED}/{PASSED + FAILED} importer invoice screen checks passed")
     sys.exit(1 if FAILED else 0)
 

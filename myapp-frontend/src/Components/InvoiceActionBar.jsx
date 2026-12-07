@@ -18,6 +18,7 @@ import {
   MdCancel,
   MdDelete,
   MdAssignmentTurnedIn,
+  MdReceiptLong,
 } from "react-icons/md";
 import CardActions from "./CardActions";
 import { colors } from "../theme";
@@ -35,6 +36,7 @@ import { colors } from "../theme";
 const ICONS = {
   edit: MdEdit,
   editDescriptions: MdEditNote,
+  editPo: MdReceiptLong,
   print: MdPrint,
   view: MdVisibility,
   pdf: MdPictureAsPdf,

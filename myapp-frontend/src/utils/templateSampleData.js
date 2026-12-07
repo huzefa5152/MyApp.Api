@@ -235,6 +235,7 @@ export const SAMPLE_DATA = {
     date: new Date().toISOString(),
     challanNumbers: [1001, 1002],
     poNumber: "PO-2025-001",
+    poDate: new Date().toISOString(),
     subtotal: 150000,
     gstRate: 18,
     gstAmount: 27000,

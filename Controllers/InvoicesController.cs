@@ -785,6 +785,30 @@ namespace MyApp.Api.Controllers
             }
         }
 
+        /// <summary>
+        /// Set the buyer's PO number and date on a bill with no challan, filed
+        /// with FBR or not (FBR is not sent the PO). Same key as Edit.
+        /// </summary>
+        [HttpPatch("{id}/po")]
+        [HasPermission("bills.manage.update")]
+        public async Task<ActionResult<InvoiceDto>> UpdatePo(int id, [FromBody] UpdateInvoicePoDto dto)
+        {
+            var existing = await _service.GetByIdAsync(id);
+            if (existing == null) return NotFound(new { error = "Invoice not found." });
+            await _access.AssertAccessAsync(CurrentUserId, existing.CompanyId);
+            await _divisionAccess.AssertAccessAsync(CurrentUserId, existing.CompanyId, existing.DivisionId);
+            try
+            {
+                var updated = await _service.UpdatePoAsync(id, dto?.PoNumber, dto?.PoDate, User.Identity?.Name);
+                if (updated == null) return NotFound(new { error = "Invoice not found." });
+                return Ok(updated);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { error = ex.Message });
+            }
+        }
+
         [HttpDelete("{id}")]
         [HasPermission("bills.manage.delete")]
         public async Task<IActionResult> Delete(int id)

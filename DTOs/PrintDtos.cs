@@ -211,6 +211,7 @@ namespace MyApp.Api.DTOs
         public DateTime Date { get; set; }
         public List<int> ChallanNumbers { get; set; } = new();
         public string PoNumber { get; set; } = "";
+        public DateTime? PoDate { get; set; }
         public decimal Subtotal { get; set; }
         public decimal GSTRate { get; set; }
         public decimal GSTAmount { get; set; }

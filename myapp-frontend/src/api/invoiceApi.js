@@ -55,6 +55,8 @@ export const updateInvoiceItemTypesAndQty = (id, items, writeMode = "bill", extr
 // Only the line descriptions of an invoice filed with FBR (its Edit is closed).
 export const updateInvoiceLineDescriptions = (id, lines) =>
   httpClient.patch(`/invoices/${id}/descriptions`, { lines });
+export const updateInvoicePo = (id, poNumber, poDate) =>
+  httpClient.patch(`/invoices/${id}/po`, { poNumber, poDate });
 export const setPrintGrouping = (id, flags) =>
   httpClient.patch(`/invoices/${id}/print-grouping`, flags);
 

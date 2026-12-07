@@ -772,6 +772,13 @@
     /// description changes: FBR is sent a blank description (FbrService,
     /// 2026-10-06), so the filing is untouched.
     /// </summary>
+    /// <summary>The buyer's PO number and date on a bill. A blank number clears both.</summary>
+    public class UpdateInvoicePoDto
+    {
+        public string? PoNumber { get; set; }
+        public DateTime? PoDate { get; set; }
+    }
+
     public class UpdateLineDescriptionsDto
     {
         public List<LineDescriptionDto> Lines { get; set; } = new();

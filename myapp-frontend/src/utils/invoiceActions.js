@@ -157,6 +157,16 @@ export function buildInvoiceActions(inv, ctx) {
       title: "Clear a stuck submission. Check on FBR's portal first whether it was filed.",
     });
 
+  // The buyer's PO, filed or not: FBR is not sent it. A challan invoice takes
+  // its PO from the challan, so it is changed there.
+  if (p.canEdit && live && !isNote(inv) && !inv.isMigrated && !(inv.challanNumbers || []).length)
+    add({
+      key: "editPo",
+      label: inv.poNumber ? "Edit PO" : "Add PO",
+      group: "money",
+      title: "Set the customer's PO number and date. It prints on the invoice; FBR is not sent it.",
+    });
+
   // ── money and follow-up documents ─────────────────────────────────────
   if (p.canRecordReceipt && live)
     add({

@@ -4051,6 +4051,50 @@ namespace MyApp.Api.Services.Implementations
             return ToDto(invoice);
         }
 
+        /// <summary>
+        /// Sets the buyer's PO number and date on a bill with no delivery
+        /// challan, filed with FBR or not: FBR is not sent the PO, so the filing
+        /// does not change. A challan bill takes its PO from its challans. A
+        /// blank number clears both, and a date needs a number.
+        /// </summary>
+        public async Task<InvoiceDto?> UpdatePoAsync(int id, string? poNumber, DateTime? poDate, string? actorUserName)
+        {
+            var invoice = await _invoiceRepo.GetByIdAsync(id);
+            if (invoice == null) return null;
+            AssertNotOpeningBalance(invoice);
+            if (invoice.IsCancelled)
+                throw new InvalidOperationException("A voided invoice cannot be changed.");
+            if (invoice.DocumentType == 9 || invoice.DocumentType == 10)
+                throw new InvalidOperationException("A credit or debit note has no PO of its own.");
+            if (await _context.DeliveryChallans.AnyAsync(dc => dc.InvoiceId == id))
+                throw new InvalidOperationException("This invoice takes its PO from its delivery challans. Change it on the challan.");
+
+            var number = string.IsNullOrWhiteSpace(poNumber) ? null : poNumber.Trim();
+            if (number?.Length > 100)
+                throw new InvalidOperationException("A PO number may be at most 100 characters.");
+            if (number == null && poDate != null)
+                throw new InvalidOperationException("Enter the PO number for this PO date.");
+            var date = number == null ? null : poDate?.Date;
+            if (invoice.PoNumber == number && invoice.PoDate == date) return ToDto(invoice);
+
+            invoice.PoNumber = number;
+            invoice.PoDate = date;
+            await _context.SaveChangesAsync();
+            await _auditLog.LogAsync(new AuditLog
+            {
+                Level = "Info",
+                HttpMethod = "PATCH",
+                RequestPath = $"/api/invoices/{invoice.Id}/po",
+                StatusCode = 200,
+                ExceptionType = "INVOICE_PO_EDIT",
+                CompanyId = invoice.CompanyId,
+                UserName = actorUserName,
+                Fingerprint = Guid.NewGuid().ToString("N"),
+                Message = $"Invoice #{invoice.InvoiceNumber}: PO set to {(number == null ? "none" : $"{number} {date:dd-MM-yyyy}".Trim())}.",
+            });
+            return ToDto(invoice);
+        }
+
         public async Task<PrintBillDto?> GetPrintBillAsync(int invoiceId)
         {
             var inv = await _invoiceRepo.GetForPrintAsync(invoiceId);
@@ -4239,6 +4283,7 @@ namespace MyApp.Api.Services.Implementations
                 Date = inv.Date,
                 ChallanNumbers = inv.DeliveryChallans.Select(dc => dc.ChallanNumber).ToList(),
                 PoNumber = !string.IsNullOrWhiteSpace(inv.PoNumber) ? inv.PoNumber : string.Join(", ", poNumbers),
+                PoDate = inv.PoDate ?? inv.DeliveryChallans.Select(dc => dc.PoDate).FirstOrDefault(),
                 Subtotal = inv.Subtotal,
                 GSTRate = inv.GSTRate,
                 GSTAmount = inv.GSTAmount,
