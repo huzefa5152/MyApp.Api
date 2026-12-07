@@ -470,3 +470,7 @@ docs/demo/deck.html
 
 # Local MCP print tokens (scripts/print-document.mjs)
 myapp-frontend/scripts/.print-sites.local.json
+
+# Session handoff notes (HANDOFF.md, HANDOFF.<session>.md): local working notes
+# that name customers and production records. Never committed.
+/HANDOFF*.md
