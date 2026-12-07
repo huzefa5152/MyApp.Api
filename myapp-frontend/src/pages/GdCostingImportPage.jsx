@@ -372,7 +372,9 @@ export default function GdCostingImportPage() {
             // Unset = the server's default: New Arrivals brings a code that is not
             // on the books in as a new item without a tick per line.
             confirmNewStock: confirm[l.sourceRow] ?? null,
-            asNewItem: fresh[l.sourceRow] ?? false,
+            // Unset = the server's default: a name unlike every item under the
+            // code is a new item; one like it lands on that item.
+            asNewItem: fresh[l.sourceRow] ?? null,
           };
           return withEdits[l.sourceRow]
             ? toLinePayload(withEdits[l.sourceRow], extra)

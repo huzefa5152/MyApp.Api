@@ -702,6 +702,34 @@ CheckBool("gdparts.notAGdNumber", GdNumberParts.Parse("Opening stock").Collector
         "Enter the unit (Pcs, Kg, ...).");
 }
 
+// ProductNameMatch (2026-12-08): the same goods worded differently stay on the
+// item; a different product under the same HS code becomes a new item. Pairs
+// taken from real New Arrivals lines and the items they had been added to.
+foreach (var (a, b, same) in new[]
+{
+    ("INDUSTRIAL RUBBER CONVEYOR BELT", "ASSORTED CONVEYOR BELT", true),
+    ("HAIR STRAIGHTENER PARTS", "HAIR STRAIGHTNER PARTS", true),
+    ("GLASS CHATONS / GLASS BEADS", "GLASS CHATTON", true),
+    ("STAINLESS STEEL VACUUM BOTTLE", "S.S Vaccum Bottle", true),
+    ("KNEE PADS M/O TEXTILE MATERIAL", "KNEE PAD", true),
+    ("HAIR STRAIGHTENER/DRYER PARTS", "HAIR STRAIGHTNER PARTS", true),
+    ("Hand Sewing Needle", "HAND SEWING NEEDLES", true),
+    ("ROTARY SELECTOR SWITCH", "VOLTAGE RECTIFIER", false),
+    ("EAR MUFFS", "RECHARGEABLE SMART WARM PALACE BELT", false),
+    ("BRASS BALL VALVE", "GATE VALVE", false),
+    ("EYEBROW REMOVER PARTS", "HAIR STRAIGHTNER PARTS", false),
+    ("TT5 KNITTING MACHINE BELT", "RUBBER V-BELT OF ASSORTED PART", false),
+    ("", "ANYTHING", false),
+})
+    CheckBool($"names.{(same ? "same" : "other")}.{a}", ProductNameMatch.SameProduct(a, b), same);
+// "M/O" is "made of", not a word; "CAP" and "CUP" are not one slip apart (too short).
+CheckBool("names.madeOfIgnored", ProductNameMatch.Similarity("PLASTIC CAP M/O PP", "PLASTIC CAP") >= 0.5, true);
+CheckBool("names.shortWordsExact", ProductNameMatch.SameProduct("CAP", "CUP"), false);
+// The split tool's grouping: same product, any wording, one group; blank = -1.
+CheckStr("names.group", string.Join(",", ProductNameMatch.Group(new[]
+    { "BALL VALVE", "GATE VALVE", "SS BALL VALVE", null, "BALL VALVES M/O IRON & STEEL", "GATE VALVES" })),
+    "0,1,0,-1,0,1");
+
 // Optional: run a REAL client workbook through the shipped layout.
 //   dotnet run -c Release -- --file "C:\path\Alpha Trader Costing.xlsx" --expect-lines 26 --expect-cost 18816870 --expect-selling 21940496.99
 // The workbooks are client data and are never committed. Without --file the

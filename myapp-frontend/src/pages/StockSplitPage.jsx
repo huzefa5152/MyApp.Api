@@ -5,7 +5,7 @@ import { useCompany } from "../contexts/CompanyContext";
 import { useConfirm } from "../Components/ConfirmDialog";
 import { notify } from "../utils/notify";
 import { colors } from "../theme";
-import { getStockOnHand, getSplitLines, splitItem } from "../api/stockApi";
+import { getStockOnHand, getSplitLines, getSplitCandidates, splitItem } from "../api/stockApi";
 
 /**
  * Split a merged item (2026-10-03). Some clients' items hold several different
@@ -30,6 +30,8 @@ export default function StockSplitPage() {
   const [target, setTarget] = useState("");
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
+  // Items whose stock sits on GD lines of more than one product (2026-12-08).
+  const [candidates, setCandidates] = useState([]);
 
   const loadItems = async () => {
     if (!companyId) return;
@@ -43,6 +45,30 @@ export default function StockSplitPage() {
     } catch {
       setItems([]);
     }
+    try {
+      const { data } = await getSplitCandidates(companyId);
+      setCandidates(data || []);
+    } catch {
+      setCandidates([]);
+    }
+  };
+
+  // One button per product on the item: ticks that product's lines and names
+  // the new item after it.
+  const products = useMemo(() => {
+    const byGroup = new Map();
+    for (const l of lines) {
+      if (l.productGroup < 0) continue;
+      if (!byGroup.has(l.productGroup))
+        byGroup.set(l.productGroup, { name: l.description, keys: [] });
+      byGroup.get(l.productGroup).keys.push(l.poolKey);
+    }
+    return [...byGroup.values()];
+  }, [lines]);
+  const pickProduct = (p) => {
+    setPicked(new Set(p.keys));
+    setTargetMode("new");
+    setNewName(p.name || "");
   };
   useEffect(() => {
     loadItems();
@@ -153,6 +179,51 @@ export default function StockSplitPage() {
           </select>
         </label>
       </div>
+
+      {!source && candidates.length > 0 && (
+        <section style={st.card}>
+          <h2 style={st.h2}>Items holding several products ({candidates.length})</h2>
+          <p style={st.muted}>
+            A sale from one of these takes whichever product&apos;s GD comes first, at that
+            product&apos;s cost. Split each product onto its own item.
+          </p>
+          {candidates.map((c) => (
+            <button
+              key={c.itemTypeId}
+              type="button"
+              onClick={() => loadLines(String(c.itemTypeId))}
+              disabled={busy}
+              style={st.candidate}
+            >
+              <strong style={st.clamp}>{c.itemTypeName}</strong>
+              <span style={st.muted}>
+                {c.products.length} products · {money(c.valueExcludingTax)}
+              </span>
+              <span style={{ ...st.muted, ...st.clamp }}>{c.products.join(" · ")}</span>
+            </button>
+          ))}
+        </section>
+      )}
+
+      {source && products.length > 1 && (
+        <section style={st.card}>
+          <h2 style={st.h2}>Products on this item ({products.length})</h2>
+          <p style={st.muted}>Choose a product to tick its lines and name the new item after it.</p>
+          <div style={st.choices}>
+            {products.map((p) => (
+              <button
+                key={p.keys[0]}
+                type="button"
+                onClick={() => pickProduct(p)}
+                disabled={busy}
+                style={st.chip}
+              >
+                {p.name} ({p.keys.length})
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {source && lines.length > 0 && (
         <section style={st.card}>
@@ -304,6 +375,40 @@ const st = {
   choices: { display: "flex", flexWrap: "wrap", gap: "1rem", marginBottom: "0.6rem" },
   radio: { display: "flex", alignItems: "center", gap: 6, minHeight: 44, cursor: "pointer" },
   err: { color: "#b71c1c", fontSize: 13 },
+  candidate: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "flex-start",
+    gap: 2,
+    width: "100%",
+    minHeight: 44,
+    textAlign: "left",
+    padding: "0.55rem 0.65rem",
+    marginTop: "0.5rem",
+    border: `1px solid ${colors.cardBorder}`,
+    borderRadius: 8,
+    background: "#fff",
+    cursor: "pointer",
+  },
+  clamp: {
+    display: "-webkit-box",
+    WebkitLineClamp: 2,
+    WebkitBoxOrient: "vertical",
+    overflow: "hidden",
+    overflowWrap: "anywhere",
+  },
+  chip: {
+    minHeight: 44,
+    padding: "0.4rem 0.8rem",
+    border: `1px solid ${colors.blue}`,
+    borderRadius: 8,
+    background: "#fff",
+    color: colors.blue,
+    fontWeight: 600,
+    cursor: "pointer",
+    textAlign: "left",
+    overflowWrap: "anywhere",
+  },
   primary: {
     display: "inline-flex",
     alignItems: "center",

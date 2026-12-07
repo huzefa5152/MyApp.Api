@@ -1364,6 +1364,19 @@ feedback -- change both, or the screen promises what the server refuses.
   and new stock still needs its tick. The review offers one-click bulk buttons
   (`utils/gdCostingEntry.bulkActions`) for whatever is left. Suite sections 29g,
   29h and 32.
+- **...unless the name says it is OTHER goods** (2026-12-08, maintainer's
+  decision). Landing every line on the item under its code is how importers
+  ended up with a lotion pump item holding breast pumps, sold at whichever
+  product's GD came first. `Helpers/ProductNameMatch` is the ONE rule for "same
+  product?" (word overlap >= 0.3 after filler words, plurals and one-letter
+  slips, AND two shared words or one name inside the other; set against every
+  real New Arrivals line). A line whose name is not the same product as the item
+  it would land on (`MatchResult.OtherProduct`) defaults to `AsNewItem` with a
+  note saying why; choosing the item still lands it there. Like names land as
+  before. The split tool groups an item's GD lines by the same rule
+  (`StockSplitLineDto.ProductGroup`) and `GET .../split/candidates` lists the
+  items holding several products, so the old merges can be taken apart. Suite
+  sections 32i-k, `test_stock_split.py`, harness `names.*`.
 - **A totals row is not a GD line, even when it sums the selling value**
   (2026-10-03). `GdCostingMapping.LooksLikeTotalsRow(description, selling, hs,
   qty)`: a totals label with no HS code AND no quantity is skipped with a named

@@ -2453,6 +2453,44 @@ namespace MyApp.Api.Controllers
             return Ok(pools);
         }
 
+        /// <summary>The items whose stock sits on GD lines of more than one
+        /// product (2026-12-08), most value first: a sale from such an item
+        /// draws whichever product's GD comes first, at that product's cost.
+        /// Read-only; the split itself stays the operator's.</summary>
+        [HttpGet("company/{companyId}/split/candidates")]
+        [HasPermission("stock.policy.manage")]
+        [AuthorizeCompany]
+        public async Task<ActionResult<List<StockSplitCandidateDto>>> GetSplitCandidates(int companyId)
+        {
+            if (!await StockCostingMethod.IsGdFifoAsync(_context, companyId))
+                return BadRequest(new { message = "Splitting by GD line needs FIFO-by-GD costing." });
+            var ids = await _context.OpeningStockBalances.AsNoTracking().Where(o => o.CompanyId == companyId).Select(o => o.ItemTypeId)
+                .Union(_context.StockMovements.AsNoTracking().Where(m => m.CompanyId == companyId).Select(m => m.ItemTypeId))
+                .ToListAsync();
+            var fifo = await FifoResultsAsync(companyId, ids) ?? new();
+            var names = await _context.ItemTypes.AsNoTracking().Where(i => ids.Contains(i.Id))
+                .ToDictionaryAsync(i => i.Id, i => i.Name);
+            var own = await CompanyItemNames.ForCompanyAsync(_context, companyId, ids);
+            var list = new List<StockSplitCandidateDto>();
+            foreach (var (id, res) in fifo)
+            {
+                var held = res.Pools.Where(p => p.Quantity > 0.00005m).ToList();
+                var groups = ProductNameMatch.Group(held.Select(p => p.Description).ToList());
+                var products = groups.Select((g, i) => (g, i)).Where(x => x.g >= 0).GroupBy(x => x.g)
+                    .Select(g => held[g.First().i].Description!.Trim()).ToList();
+                if (products.Count < 2) continue;
+                list.Add(new StockSplitCandidateDto
+                {
+                    ItemTypeId = id,
+                    ItemTypeName = CompanyItemNames.Pick(own, id, names.GetValueOrDefault(id) ?? $"item #{id}"),
+                    Products = products,
+                    Quantity = held.Sum(p => p.Quantity),
+                    ValueExcludingTax = Money(held.Sum(p => p.Value)),
+                });
+            }
+            return Ok(list.OrderByDescending(c => c.ValueExcludingTax).ToList());
+        }
+
         /// <summary>
         /// Split a merged item (2026-10-03, maintainer's decision: operator-driven).
         /// The chosen GD lines -- with their quantity, value, landed cost, GD,
@@ -2609,8 +2647,11 @@ namespace MyApp.Api.Controllers
                 .Select(l => new { l.Id, l.HsCode }).ToDictionaryAsync(l => l.Id, l => l.HsCode);
             var lineHs = await _context.ImportConsignmentLines.AsNoTracking().Where(l => lineIds.Contains(l.Id))
                 .Select(l => new { l.Id, l.HsCode }).ToDictionaryAsync(l => l.Id, l => l.HsCode);
-            return res.Pools.Where(p => p.Quantity > 0.00005m).Select(p => new StockSplitLineDto
+            var held = res.Pools.Where(p => p.Quantity > 0.00005m).ToList();
+            var groups = ProductNameMatch.Group(held.Select(p => p.Description).ToList());
+            return held.Select((p, i) => new StockSplitLineDto
             {
+                ProductGroup = groups[i],
                 PoolKey = p.Key,
                 GdNumber = p.GdNumber,
                 GdDate = p.GdNumber != null ? p.OrderDate : null,

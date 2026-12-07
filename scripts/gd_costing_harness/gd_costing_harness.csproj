@@ -35,5 +35,6 @@
     <Compile Include="..\..\Helpers\GdLineRules.cs" />
     <Compile Include="..\..\Helpers\InputTaxWorksheet.cs" />
     <Compile Include="..\..\Helpers\GdNumberParts.cs" />
+    <Compile Include="..\..\Helpers\ProductNameMatch.cs" />
   </ItemGroup>
 </Project>

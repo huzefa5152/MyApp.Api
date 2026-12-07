@@ -58,6 +58,8 @@ export const applyStockReconcile = (companyId, body) =>
 // Split a merged item: its GD lines now, and the move itself.
 export const getSplitLines = (companyId, itemTypeId) =>
   http.get(`/stock/company/${companyId}/split/lines`, { params: { itemTypeId } });
+export const getSplitCandidates = (companyId) =>
+  http.get(`/stock/company/${companyId}/split/candidates`, { timeout: 120000 });
 export const splitItem = (companyId, body) =>
   http.post(`/stock/company/${companyId}/split`, body, { timeout: 300000 });
 // The item types this company actually tracks stock for. "Which items can

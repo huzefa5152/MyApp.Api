@@ -116,6 +116,15 @@ def main():
         lines = r.json() if r.ok else []
         by_gd = {l["gdNumber"]: l for l in lines}
         check("three lines, one per GD", set(by_gd) == {"GD-S1", "GD-S2", "GD-S3"}, str(list(by_gd)))
+        # 2026-12-08: KITCHEN SCALE and BATH SCALE share only "SCALE", so they
+        # are two products, and the item is on the split tool's to-do list.
+        check("each line is its own product", len({l.get("productGroup") for l in lines}) == 3
+              and all(l.get("productGroup", -1) >= 0 for l in lines), str([l.get("productGroup") for l in lines]))
+        r = requests.get(f"{api}/stock/company/{cid}/split/candidates", headers=h, timeout=120)
+        cands = {c["itemTypeId"]: c for c in (r.json() if r.ok else [])}
+        check("the mixed item is listed with its three products, the single-product item is not",
+              r.ok and len(cands.get(mixed, {}).get("products", [])) == 3 and other not in cands,
+              f"http {r.status_code} {str(cands)[:300]}")
 
         print("\n-- 2. Move GD-S1 to a new item --")
         new_name = f"KITCHEN SCALE {tag}"
@@ -152,6 +161,11 @@ def main():
         check("the source keeps 30 / 9,000", near(oh[mixed]["onHand"], 30, 1e-4) and near(oh[mixed]["valueExcludingTax"], 9000),
               f"{oh[mixed]['onHand']} / {oh[mixed]['valueExcludingTax']}")
         check("still no value created or lost", near(sum(x["valueExcludingTax"] for x in oh.values()), total_before))
+        r = requests.get(f"{api}/stock/company/{cid}/split/candidates", headers=h, timeout=120)
+        # The existing item now holds OTHER SCALE and BATH SCALE lines, so it is
+        # listed in turn: the list reads names, not what the operator intended.
+        check("once split, the source and the new item no longer hold several products",
+              r.ok and not [c for c in r.json() if c["itemTypeId"] in (mixed, new_id)], r.text[:300])
 
         print("\n-- 4. Refusals --")
         last = requests.get(f"{api}/stock/company/{cid}/split/lines", headers=h, params={"itemTypeId": mixed}, timeout=60).json()

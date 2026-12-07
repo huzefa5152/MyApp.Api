@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -248,7 +247,7 @@ namespace MyApp.Api.Services.Implementations
                 var choice = choices != null && i < choices.Count ? choices[i] : null;
                 chosen[i] = ValidChoice(matches[i], choice?.ChosenBalanceId);
                 leaveOut[i] = choice?.LeaveOut ?? false;
-                asNew[i] = matches[i].MayBeNewItem && chosen[i] == null && (choice?.AsNewItem ?? false);
+                asNew[i] = matches[i].MayBeNewItem && chosen[i] == null && (choice?.AsNewItem ?? matches[i].OtherProduct);
             }
 
             // Customs unit -> selling unit (2026-10-05). A line matched to ONE
@@ -329,6 +328,10 @@ namespace MyApp.Api.Services.Implementations
                             $"Added to \"{line.ItemTypeName}\", the closest name among {n} items under HS code {hsShown}. Choose another item, or New item, if this is a different product.",
                             line.MatchNote);
                 }
+                if (!leaveOut[i] && asNew[i] && matches[i].OtherProduct && choiceI?.AsNewItem == null)
+                    line.MatchNote = JoinNotes(
+                        $"No item under HS code {GdCostingMapping.CleanHsCode(rows[i].HsCode)} is named like this line, so it comes in as a new item. Choose an item instead if these are the same goods.",
+                        line.MatchNote);
                 if (!leaveOut[i] && matches[i].NameMismatch && chosen[i] == null && !asNew[i] && line.ItemTypeName != null)
                     line.MatchNote = JoinNotes(
                         $"Added to \"{line.ItemTypeName}\", the item already on your books under HS code {GdCostingMapping.CleanHsCode(rows[i].HsCode)} (the sheet calls it \"{rows[i].Description}\"). Choose New item if this is a different product.",
@@ -683,16 +686,20 @@ namespace MyApp.Api.Services.Implementations
 
             // New Arrivals: ONE item under the code, found only through the HS
             // code (no lot of this GD), and named differently from the line.
-            // The goods come in on that item (maintainer's decision, 2026-10-03:
-            // an existing HS code uses the existing item, without asking), and
-            // NameMismatch only tells the screen to say so and to offer "New
-            // item" for a genuinely different product. Backfill never sets it.
+            // A name like the item's comes in on it without asking (maintainer's
+            // decision, 2026-10-03); a name unlike it (ProductNameMatch) is a
+            // different product and defaults to a new item (2026-12-08), because
+            // adding it to the item is how one item came to hold several
+            // products. Either way the screen offers the other. Backfill never
+            // sets it.
             if (newArrivals && raw.Count == 1
                 && !index.ByLot.ContainsKey((NormalizeGd(gdNumber), GdCostingMapping.CleanHsCode(hsCode))))
             {
                 var name = NormalizeItemName(description);
-                if (name.Length > 0 && NormalizeItemName(index.Balances[raw[0]].ItemType?.Name) != name)
-                    return new MatchResult(raw, raw, NameMismatch: true);
+                var itemName = index.Balances[raw[0]].ItemType?.Name;
+                if (name.Length > 0 && NormalizeItemName(itemName) != name)
+                    return new MatchResult(raw, raw, NameMismatch: true,
+                        OtherProduct: !ProductNameMatch.SameProduct(description, itemName));
             }
 
             // Several balances under one code is the normal shape once this
@@ -719,15 +726,21 @@ namespace MyApp.Api.Services.Implementations
                 // operator can pick another or New item; Backfill keeps asking,
                 // because it writes a cost over a whole balance.
                 if (newArrivals)
-                    return new MatchResult(raw, new List<int> { ClosestByName(raw, description, index) }, AutoPicked: true);
+                {
+                    var closest = ClosestByName(raw, description, index);
+                    return new MatchResult(raw, new List<int> { closest }, AutoPicked: true,
+                        OtherProduct: !ProductNameMatch.SameProduct(description, index.Balances[closest].ItemType?.Name));
+                }
             }
             return new MatchResult(raw, raw);
         }
 
         /// <summary>A line's candidate balances: <see cref="RawIds"/> as the GD
         /// number / HS code found them, <see cref="Ids"/> after the name
-        /// tie-break.</summary>
-        private sealed record MatchResult(List<int> RawIds, List<int> Ids, bool NameMismatch = false, bool AutoPicked = false)
+        /// tie-break. <see cref="OtherProduct"/>: the server's pick is named
+        /// unlike the line, so the line defaults to a new item.</summary>
+        private sealed record MatchResult(List<int> RawIds, List<int> Ids, bool NameMismatch = false, bool AutoPicked = false,
+            bool OtherProduct = false)
         {
             public bool NarrowedByName => RawIds.Count > 1 && Ids.Count == 1 && !AutoPicked;
 
@@ -737,21 +750,13 @@ namespace MyApp.Api.Services.Implementations
             public bool MayBeNewItem => NameMismatch || AutoPicked;
         }
 
-        /// <summary>The candidate whose item name shares the most words with the
-        /// line's description; ties go to the larger balance, then the older
-        /// row, so the same sheet always lands on the same item.</summary>
+        /// <summary>The candidate whose item name is most like the line's
+        /// description (<see cref="ProductNameMatch"/>); ties go to the larger
+        /// balance, then the older row, so the same sheet always lands on the
+        /// same item.</summary>
         private static int ClosestByName(List<int> ids, string? description, MatchIndex index)
         {
-            static HashSet<string> Words(string? s) => Regex.Split((s ?? "").ToUpperInvariant(), "[^A-Z0-9]+")
-                .Where(w => w.Length >= 2).ToHashSet();
-            var line = Words(description);
-            double Score(int id)
-            {
-                var item = Words(index.Balances[id].ItemType?.Name);
-                var shared = line.Count(item.Contains);
-                var union = line.Count + item.Count - shared;
-                return union == 0 ? 0 : (double)shared / union;
-            }
+            double Score(int id) => ProductNameMatch.Similarity(description, index.Balances[id].ItemType?.Name);
             return ids.OrderByDescending(Score)
                 .ThenByDescending(id => index.Balances[id].Quantity)
                 .ThenBy(id => id)

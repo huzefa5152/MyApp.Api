@@ -930,6 +930,20 @@
         public decimal ValueExcludingTax { get; set; }
         public decimal ActualValueExcludingTax { get; set; }
         public decimal SalesTaxRate { get; set; }
+        /// <summary>Which product the line is (ProductNameMatch.Group): lines
+        /// of one product share it; -1 when the line names none.</summary>
+        public int ProductGroup { get; set; } = -1;
+    }
+
+    /// <summary>An item whose stock is held on GD lines of more than one
+    /// product -- the split tool's to-do list.</summary>
+    public class StockSplitCandidateDto
+    {
+        public int ItemTypeId { get; set; }
+        public string ItemTypeName { get; set; } = "";
+        public List<string> Products { get; set; } = new();
+        public decimal Quantity { get; set; }
+        public decimal ValueExcludingTax { get; set; }
     }
 
     /// <summary>Move the chosen GD lines of one item to another item -- an

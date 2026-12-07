@@ -3945,6 +3945,43 @@ def main():
         check("32h: and committing the preview as-is creates the item with its 3 units",
               r.ok and made is not None and close(made.get("onHand"), 3), f"http {r.status_code} made={made}")
 
+        # 32i-k (2026-12-08): a name with nothing in common with the one item
+        # under its code is OTHER goods, so it defaults to a new item instead of
+        # landing on that one. Like names (32a) still land on the item.
+        machine = make_item(api, h, mm_co, f"BATHROOM WEIGHING MACHINE {tag}", hs="8423.1000")
+        set_opening(api, h, mm_co, machine, 10, 5000)
+        kname = f"ELECTRONIC KITCHEN SCALE {tag}"
+        r = gd_preview_manual(api, h, mm_co, [manual_line("GD-M-6", "8423.1000", kname, qty=2, assessed=800)],
+                              mode="new-arrivals")
+        pv = r.json() if r.ok else {}
+        line = (pv.get("lines") or [{}])[0]
+        check("32i: an unlike name under a held code previews as a new item, and says so",
+              line.get("disposition") == "stock-posted" and line.get("asNewItem") is True
+              and "is named like this line" in (line.get("matchNote") or "")
+              and any(c.get("itemTypeId") == machine for c in line.get("candidates") or []),
+              f"{line.get('disposition')} asNew={line.get('asNewItem')} note={line.get('matchNote')}")
+        r = commit_preview(api, h, mm_co, pv, "new-arrivals")
+        rows_now = requests.get(f"{api}/stock/company/{mm_co}/onhand", headers=h, timeout=60).json()
+        made = next((x for x in rows_now if x.get("itemTypeName") == kname), None)
+        if made:
+            CREATED_ITEM_TYPE_IDS.append(made["itemTypeId"])
+        check("32j: committed as previewed, it is its own item and the held one is untouched",
+              r.ok and made is not None and close(made.get("onHand"), 2)
+              and close((position_of(api, h, mm_co, machine) or {}).get("quantity"), 10),
+              f"http {r.status_code} made={made}")
+
+        mc = next((c for c in line.get("candidates") or [] if c.get("itemTypeId") == machine), {})
+        pick = dict(manual_line("GD-M-7", "8423.1000", kname, qty=2, assessed=800), asNewItem=False,
+                    chosenOpeningStockBalanceId=mc.get("openingStockBalanceId"))
+        r = gd_preview_manual(api, h, mm_co, [pick], mode="new-arrivals")
+        pv = r.json() if r.ok else {}
+        line = (pv.get("lines") or [{}])[0]
+        r = commit_preview(api, h, mm_co, pv, "new-arrivals")
+        check("32k: choosing the held item puts the goods on it after all",
+              r.ok and line.get("itemTypeId") == machine
+              and close((position_of(api, h, mm_co, machine) or {}).get("quantity"), 12),
+              f"http {r.status_code} item={line.get('itemTypeId')} note={line.get('matchNote')}")
+
     finally:
         if not args.keep:
             if restricted_user_id:
