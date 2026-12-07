@@ -126,6 +126,26 @@ def main():
               r.ok and len(cands.get(mixed, {}).get("products", [])) == 3 and other not in cands,
               f"http {r.status_code} {str(cands)[:300]}")
 
+        print("\n-- 1b. Invoice entry sees the products and the goods --")
+        r = requests.get(f"{api}/invoices/company/{cid}/stock-pricing", headers=h, timeout=60,
+                         params={"itemTypeIds": f"{mixed},{other}"})
+        pr = {x["itemTypeId"]: x for x in (r.json() if r.ok else [])}
+        check("the mixed item's pricing names its three products, the single one none",
+              len(pr.get(mixed, {}).get("products") or []) == 3 and not pr.get(other, {}).get("products"),
+              str(pr)[:300])
+
+        def goods(itm, desc):
+            g = requests.get(f"{api}/invoices/company/{cid}/line-goods", headers=h, timeout=60,
+                             params={"itemTypeId": itm, "description": desc})
+            return g.json() if g.ok else {"http": g.status_code}
+        g = goods(mixed, "KITCHEN SCALE")
+        check("a description naming the item's own goods fits", g.get("fitsItem") is True, str(g))
+        g = goods(other, "BATH SCALE")
+        check("one naming another item's goods says which item",
+              g.get("fitsItem") is False and g.get("betterItemTypeId") == mixed, str(g))
+        g = goods(other, "FREIGHT CHARGES")
+        check("one naming nobody's goods is not judged", g.get("fitsItem") is True, str(g))
+
         print("\n-- 2. Move GD-S1 to a new item --")
         new_name = f"KITCHEN SCALE {tag}"
         r = requests.post(f"{api}/stock/company/{cid}/split", headers=h, timeout=300, json={
@@ -161,6 +181,9 @@ def main():
         check("the source keeps 30 / 9,000", near(oh[mixed]["onHand"], 30, 1e-4) and near(oh[mixed]["valueExcludingTax"], 9000),
               f"{oh[mixed]['onHand']} / {oh[mixed]['valueExcludingTax']}")
         check("still no value created or lost", near(sum(x["valueExcludingTax"] for x in oh.values()), total_before))
+        g = goods(mixed, "BATH SCALE")
+        check("after the split, bath scales on the old item point to the item they moved to",
+              g.get("fitsItem") is False and g.get("betterItemTypeId") == other, str(g))
         r = requests.get(f"{api}/stock/company/{cid}/split/candidates", headers=h, timeout=120)
         # The existing item now holds OTHER SCALE and BATH SCALE lines, so it is
         # listed in turn: the list reads names, not what the operator intended.

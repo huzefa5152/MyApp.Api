@@ -469,9 +469,86 @@ namespace MyApp.Api.Controllers
                         : pos.Quantity <= 0m
                             ? "Nothing on hand, so a unit price cannot be worked out."
                             : "This stock carries no value yet, so a unit price cannot be worked out.",
+                    Products = ProductsHeld(itemTiers),
                 });
             }
             return Ok(rows);
+        }
+
+        private static List<string>? ProductsHeld(List<StockPriceTierDto>? tiers)
+        {
+            if (tiers is not { Count: > 1 }) return null;
+            var groups = ProductNameMatch.Group(tiers.Select(t => t.Description).ToList());
+            var names = groups.Select((g, i) => (g, i)).Where(x => x.g >= 0).GroupBy(x => x.g)
+                .Select(g => tiers[g.First().i].Description!).ToList();
+            return names.Count > 1 ? names : null;
+        }
+
+        /// <summary>
+        /// Does an invoice line's description fit the item it is on, or does it
+        /// read like another item's goods (2026-12-08)? AY invoice 75 described
+        /// V-belts on a conveyor-belt item, and the stock sheet and the books
+        /// then disagreed on two HS codes by equal and opposite amounts. An
+        /// item's goods are its name and the product names on its lots and GD
+        /// lines, among the company's items only. Read-only, same key as
+        /// stock-pricing.
+        /// </summary>
+        [HttpGet("company/{companyId}/line-goods")]
+        [HasPermission("bills.manage.create")]
+        [AuthorizeCompany]
+        public async Task<ActionResult<InvoiceLineGoodsDto>> GetLineGoods(
+            int companyId, [FromQuery] int itemTypeId, [FromQuery] string? description)
+        {
+            var desc = (description ?? "").Trim();
+            if (itemTypeId <= 0 || desc.Length == 0) return Ok(new InvoiceLineGoodsDto { FitsItem = true });
+            if (desc.Length > 500) desc = desc[..500];
+
+            var lots = await _context.OpeningStockLots.AsNoTracking()
+                .Where(l => l.OpeningStockBalance.CompanyId == companyId && l.ItemNameOnSheet != null)
+                .Select(l => new { l.OpeningStockBalance.ItemTypeId, Name = l.ItemNameOnSheet! })
+                .ToListAsync();
+            var gdLines = await _context.ImportConsignmentLines.AsNoTracking()
+                .Where(l => l.ImportConsignment.CompanyId == companyId && l.ItemTypeId != null)
+                .Select(l => new { ItemTypeId = l.ItemTypeId!.Value, Name = l.DescriptionOnSheet, l.StockMovementId })
+                .ToListAsync();
+            // A restated item (a reconcile or a split) holds exactly its latest
+            // restatement's lines plus what arrived after; its older lots and GD
+            // lines may name goods since moved to another item.
+            var latest = await _context.StockRestatementLines.AsNoTracking()
+                .Where(l => l.CompanyId == companyId)
+                .GroupBy(l => l.ItemTypeId)
+                .Select(g => new { ItemTypeId = g.Key, MovementId = g.Max(x => x.StockMovementId) })
+                .ToDictionaryAsync(x => x.ItemTypeId, x => x.MovementId);
+            var restated = await _context.StockRestatementLines.AsNoTracking()
+                .Where(l => l.CompanyId == companyId && l.Description != null
+                    && l.StockMovementId == _context.StockRestatementLines
+                        .Where(x => x.CompanyId == companyId && x.ItemTypeId == l.ItemTypeId).Max(x => x.StockMovementId))
+                .Select(l => new { l.ItemTypeId, Name = l.Description! })
+                .ToListAsync();
+            var pairs = lots.Where(l => !latest.ContainsKey(l.ItemTypeId)).Select(l => (l.ItemTypeId, l.Name))
+                .Concat(gdLines.Where(l => !latest.TryGetValue(l.ItemTypeId, out var m) || l.StockMovementId > m)
+                    .Select(l => (l.ItemTypeId, l.Name)))
+                .Concat(restated.Select(l => (l.ItemTypeId, l.Name)))
+                .ToList();
+            var ids = pairs.Select(p => p.ItemTypeId).Append(itemTypeId).Distinct().ToList();
+            var items = await _context.ItemTypes.AsNoTracking().Where(i => ids.Contains(i.Id))
+                .Select(i => new { i.Id, i.Name, i.HSCode }).ToDictionaryAsync(i => i.Id);
+            var own = await CompanyItemNames.ForCompanyAsync(_context, companyId, ids);
+            var byItem = pairs.Concat(items.Values.Select(i => (i.Id, CompanyItemNames.Pick(own, i.Id, i.Name))))
+                .Where(p => !string.IsNullOrWhiteSpace(p.Item2))
+                .GroupBy(p => p.Item1)
+                .ToDictionary(g => g.Key, g => g.Select(p => p.Item2.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+
+            var (fits, better, product) = ProductNameMatch.BestItem(desc, itemTypeId, byItem);
+            var b = better is int id ? items.GetValueOrDefault(id) : null;
+            return Ok(new InvoiceLineGoodsDto
+            {
+                FitsItem = fits || b == null,
+                BetterItemTypeId = b?.Id,
+                BetterItemTypeName = b == null ? null : CompanyItemNames.Pick(own, b.Id, b.Name),
+                BetterHsCode = b?.HSCode,
+                MatchedProduct = b == null ? null : product,
+            });
         }
 
         /// <summary>

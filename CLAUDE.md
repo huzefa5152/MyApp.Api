@@ -1377,6 +1377,19 @@ feedback -- change both, or the screen promises what the server refuses.
   (`StockSplitLineDto.ProductGroup`) and `GET .../split/candidates` lists the
   items holding several products, so the old merges can be taken apart. Suite
   sections 32i-k, `test_stock_split.py`, harness `names.*`.
+  A lone letter joins the word after it ("V-BELT" -> VBELT, never after a dot as
+  in "S.S"), or a V-belt reads as any belt. Re-check any change to the rule
+  against the real New Arrivals name pairs before shipping it.
+- **Invoice entry uses the same rule** (2026-12-08). `stock-pricing` returns the
+  item's `Products` when it holds more than one, and `GET
+  /invoices/company/{id}/line-goods` (`bills.manage.create`, read-only) says
+  whether a line's description fits its item or reads like another of the
+  company's items (`ProductNameMatch.BestItem`; AY invoice 75 billed V-belts on
+  a conveyor-belt item). An item's goods are its name plus, for a restated item,
+  its LATEST restatement's lines and GD lines after it (older lots and GD lines
+  may name goods a split moved away), else its lots and GD lines.
+  `Components/bill/LineGoodsNote` draws both on the standalone and edit forms.
+  It warns, never blocks.
 - **A totals row is not a GD line, even when it sums the selling value**
   (2026-10-03). `GdCostingMapping.LooksLikeTotalsRow(description, selling, hs,
   qty)`: a totals label with no HS code AND no quantity is skipped with a named

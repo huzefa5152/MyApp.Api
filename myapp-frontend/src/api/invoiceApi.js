@@ -162,6 +162,13 @@ export const getStockPricing = (companyId, itemTypeIds, date) =>
     },
   });
 
+// Does a line's description fit the item it is on, or read like another of
+// the company's items (the server's ProductNameMatch rule)? Read only.
+export const getLineGoods = (companyId, itemTypeId, description) =>
+  httpClient.get(`/invoices/company/${companyId}/line-goods`, {
+    params: { itemTypeId, description },
+  });
+
 // What this company's own GD lines / opening stock say each item's sales tax
 // rate is, measured against the rate the bill is about to charge. The warning
 // text comes from the server's rule (Helpers/ImportedTaxRate) — the same one

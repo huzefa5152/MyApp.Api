@@ -31,6 +31,7 @@ import { usePermissions } from "../contexts/PermissionsContext";
 import SearchableItemTypeSelect from "./SearchableItemTypeSelect";
 import { descriptionAfterPick } from "../utils/lineDescription";
 import { lineStock } from "../utils/lineStock";
+import LineGoodsNote from "./bill/LineGoodsNote";
 import NewItemChip from "./NewItemChip";
 import { notify } from "../utils/notify";
 import TaxRateNotice from "./TaxRateNotice";
@@ -2615,6 +2616,12 @@ export default function StandaloneInvoiceForm({
                                             No stock — type the quantity and rate
                                           </div>
                                         )}
+                                        <LineGoodsNote
+                                          companyId={companyId}
+                                          itemTypeId={r.itemTypeId}
+                                          description={r.description}
+                                          products={priced?.products}
+                                        />
                                         {(() => {
                                           // Which line the rate notice is about, right where
                                           // the item was picked.

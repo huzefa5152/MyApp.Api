@@ -729,6 +729,19 @@ CheckBool("names.shortWordsExact", ProductNameMatch.SameProduct("CAP", "CUP"), f
 CheckStr("names.group", string.Join(",", ProductNameMatch.Group(new[]
     { "BALL VALVE", "GATE VALVE", "SS BALL VALVE", null, "BALL VALVES M/O IRON & STEEL", "GATE VALVES" })),
     "0,1,0,-1,0,1");
+CheckBool("names.vBeltIsNotAnyBelt", ProductNameMatch.SameProduct("INDUSTRIAL RUBBER V-BELT", "INDUSTRIAL RUBBER CONVEYOR BELT"), false);
+CheckBool("names.vBeltSpelling", ProductNameMatch.SameProduct("RUBBER V BELT", "RUBBER V-BELTS"), true);
+// Invoice entry: does the description fit the item it was put on, or another?
+var belts = new Dictionary<int, List<string>>
+{
+    [1] = new() { "INDUSTRIAL RUBBER V-BELT", "RUBBER V-BELTS" },
+    [2] = new() { "INDUSTRIAL RUBBER TRANSMISSION CONVEYOR BELT" },
+    [3] = new() { "BALL VALVE" },
+};
+CheckStr("names.bestItem.fits", ProductNameMatch.BestItem("V-BELTS RUBBER", 1, belts).ToString(), "(True, , )");
+CheckStr("names.bestItem.other", ProductNameMatch.BestItem("RUBBER CONVEYOR BELT", 1, belts).BetterItemId?.ToString() ?? "null", "2");
+CheckStr("names.bestItem.unknown", ProductNameMatch.BestItem("PACKING CHARGES", 1, belts).ToString(), "(False, , )");
+CheckStr("names.bestItem.blank", ProductNameMatch.BestItem(" ", 1, belts).ToString(), "(True, , )");
 
 // Optional: run a REAL client workbook through the shipped layout.
 //   dotnet run -c Release -- --file "C:\path\Alpha Trader Costing.xlsx" --expect-lines 26 --expect-cost 18816870 --expect-selling 21940496.99

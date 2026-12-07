@@ -334,6 +334,23 @@
         /// is then the first tier's cost.
         /// </summary>
         public List<StockPriceTierDto>? Tiers { get; set; }
+
+        /// <summary>The different products the item holds now (one name per
+        /// product, ProductNameMatch), when there is more than one: a sale
+        /// takes whichever product's GD comes first.</summary>
+        public List<string>? Products { get; set; }
+    }
+
+    /// <summary>Whether an invoice line's description fits the item it is on.
+    /// <see cref="BetterItemTypeId"/> names the item whose goods it reads like
+    /// instead, when there is one.</summary>
+    public class InvoiceLineGoodsDto
+    {
+        public bool FitsItem { get; set; }
+        public int? BetterItemTypeId { get; set; }
+        public string? BetterItemTypeName { get; set; }
+        public string? BetterHsCode { get; set; }
+        public string? MatchedProduct { get; set; }
     }
 
     /// <summary>Restate items to a stock sheet's GD lines under FIFO by GD
@@ -433,6 +450,8 @@
         public decimal Quantity { get; set; }
         public decimal ValueExcludingTax { get; set; }
         public decimal UnitCost { get; set; }
+        /// <summary>The product name on the pool's GD line or lot.</summary>
+        public string? Description { get; set; }
     }
 
     public class CreateStockAdjustmentDto

@@ -55,6 +55,25 @@ namespace MyApp.Api.Helpers
             return result;
         }
 
+        /// <summary>Whether a line's description fits the item it was put on,
+        /// and if not, the other item whose goods it names best. An item's
+        /// names are its own name plus the products on its lots and GD lines.
+        /// A description that names no item's goods is not judged (null).
+        /// </summary>
+        public static (bool FitsChosen, int? BetterItemId, string? BetterName) BestItem(
+            string? description, int chosenItemId, IReadOnlyDictionary<int, List<string>> namesByItem)
+        {
+            if (string.IsNullOrWhiteSpace(description)) return (true, null, null);
+            if (namesByItem.TryGetValue(chosenItemId, out var own) && own.Any(n => SameProduct(description, n)))
+                return (true, null, null);
+            var best = namesByItem.Where(kv => kv.Key != chosenItemId)
+                .SelectMany(kv => kv.Value.Where(n => SameProduct(description, n))
+                    .Select(n => (Id: kv.Key, Name: n, Score: Similarity(description, n))))
+                .OrderByDescending(x => x.Score).ThenBy(x => x.Id)
+                .FirstOrDefault();
+            return best.Name == null ? (false, null, null) : (false, best.Id, best.Name);
+        }
+
         /// <summary>0 (nothing shared) to 1 (the same words).</summary>
         public static double Similarity(string? a, string? b)
         {
@@ -75,8 +94,12 @@ namespace MyApp.Api.Helpers
             return (shared, x.Count, y.Count);
         }
 
+        // "M/O" and "B/O" become one word; so does a lone letter in front of a
+        // word ("V-BELT", "V BELT" -> "VBELT"), or a V-belt reads as any belt.
+        // Not after a dot: "S.S VACUUM" is stainless steel, not "SVACUUM".
         private static List<string> Words(string? s) => Regex
-            .Split(Regex.Replace((s ?? "").ToUpperInvariant(), @"\b([A-Z])/([A-Z])\b", "$1$2"), "[^A-Z0-9]+")
+            .Split(Regex.Replace(Regex.Replace((s ?? "").ToUpperInvariant(), @"\b([A-Z])/([A-Z])\b", "$1$2"),
+                @"(?<![.\w])([A-Z])[-\s]+(?=[A-Z]{2})", "$1"), "[^A-Z0-9]+")
             .Where(w => w.Length >= 2 && !Filler.Contains(w))
             .Select(w => w.Length > 3 && w.EndsWith('S') ? w[..^1] : w)
             .Distinct()

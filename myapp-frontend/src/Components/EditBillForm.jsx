@@ -51,6 +51,7 @@ import RichText from "./RichText";
 import SearchableItemTypeSelect from "./SearchableItemTypeSelect";
 import { descriptionAfterPick } from "../utils/lineDescription";
 import { lineStock } from "../utils/lineStock";
+import LineGoodsNote from "./bill/LineGoodsNote";
 import NewItemChip from "./NewItemChip";
 import { itemTypesForBook, BOOK_BILL, BOOK_INVOICE } from "../utils/itemTypeBooks";
 import { matchesScenarioSaleType, DEFAULT_SALE_TYPE } from "../utils/saleType";
@@ -3000,6 +3001,14 @@ export default function EditBillForm({
                                         ]);
                                         updateItemType(idx, saved.id, saved);
                                       }}
+                                    />
+                                  )}
+                                  {!readOnly && (
+                                    <LineGoodsNote
+                                      companyId={invoice?.companyId}
+                                      itemTypeId={item.itemTypeId}
+                                      description={item.description}
+                                      products={stockPricing[item.itemTypeId]?.products}
                                     />
                                   )}
                                   {(() => {

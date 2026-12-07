@@ -279,6 +279,7 @@ namespace MyApp.Api.Services.Implementations
                         ValueExcludingTax = Math.Round(p.Value, 2, MidpointRounding.AwayFromZero),
                         UnitCost = p.Quantity > 0m
                             ? Math.Round(p.Value / p.Quantity, 4, MidpointRounding.AwayFromZero) : 0m,
+                        Description = p.Description?.Trim(),
                     })
                     .ToList();
             }
