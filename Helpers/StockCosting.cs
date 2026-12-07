@@ -126,6 +126,14 @@ namespace MyApp.Api.Helpers
             _books = books;
         }
 
+        /// <summary>Treat one movement as a sale by value in this walk only
+        /// (<see cref="InvoiceStockByAmount"/>); nothing is stored.</summary>
+        internal void SellByValue(int itemTypeId, int movementId, decimal value)
+        {
+            if (!_books.TryGetValue(itemTypeId, out var book)) _books[itemTypeId] = book = new GdFifoValuation.Book();
+            book.SaleValues[movementId] = value;
+        }
+
         public GdFifoValuation.Book? BookFor(int itemTypeId)
             => IsFifo ? _books.GetValueOrDefault(itemTypeId) ?? new GdFifoValuation.Book() : null;
 

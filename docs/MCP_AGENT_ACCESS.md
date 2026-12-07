@@ -205,6 +205,7 @@ Writes (scope in brackets; the commit calls the service shown):
 | `prepare_attachment` (`attachments.write`) | `attachments.manage.upload` / `.delete` | `AttachmentsController.Upload` (base64, up to 4 MB; the document or folder must be this company's) / `Delete` |
 | `prepare_print_template` (`templates.write`) | `printtemplates.manage.update` (+ `.delete`) | `PrintTemplatesController.Create` / `Update` / `SetDefault` / `Delete`; active content refused |
 | `prepare_stock_adjustment` (`stock.write`) | `stock.adjust.create` | `StockController.AdjustStock` (company-level; the plan reminds that a sold item needs its bill) |
+| `prepare_invoice_stock_by_amount` (`stock.write`) | `stock.policy.manage` (every division) | `Helpers/InvoiceStockByAmount.ApplyAsync`: an invoice entered before invoices sold by amount takes its amount out of stock instead of the quantity typed; takes only the invoice, the ERP works out each item's quantity from the FIFO walk; the invoice and its FBR filing do not change; re-planned at commit, relief re-posted, audited |
 | `prepare_withholding_receipt` (`receipts.write`) | `withholdingtax.manage.create`; with `withholdingReceiptId` `.update` | `IWithholdingTaxReceiptService.CreateAsync` / `UpdateAsync` |
 | `prepare_receipt_allocation` (`receipts.write`) | `accounting.receipts.create` | `IPaymentService.AllocateAsync` (lines), `AutoAllocateAsync` (auto), `ApplyClientAdvancesAsync` (advances); every bill must be the receipt's customer's in this company |
 

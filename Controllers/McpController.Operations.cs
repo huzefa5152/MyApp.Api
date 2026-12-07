@@ -94,6 +94,9 @@ namespace MyApp.Api.Controllers
                         idempotencyKey = IdemProp,
                     }, "companyId", "itemTypeId", "mode"),
                     Build: BuildStockAdjustmentAsync, PerHour: 30, Noun: "stock adjustments"),
+                new("prepare_invoice_stock_by_amount", "Prepare making an invoice entered before invoices sold by amount (CLAUDE.md 5b-24) take its AMOUNT out of stock instead of the quantity typed on it, the rule every newer invoice follows. Use it when check_bill_stock_cost shows an old invoice whose stock cost is far from what it billed. The ERP works out each item's quantity from the FIFO walk; the invoice, its print and its FBR filing do not change, and an item may go below zero until its GD arrives. Refused for an invoice that already sells by amount, a note, a voided or FBR-cancelled invoice, an invoice with a note against it, and a locked period. Nothing is saved until commit_action.",
+                    Obj(new { companyId = CompanyProp, invoiceId = Int("From search_invoices or check_bill_stock_cost."), idempotencyKey = IdemProp }, "companyId", "invoiceId"),
+                    Build: BuildInvoiceStockByAmountAsync, PerHour: 30, Noun: "invoice stock corrections"),
 
                 // ── withholding tax receipts ──
                 new("search_withholding_receipts", "Withholding tax certificates received from customers (number, customer, date, amount).",
@@ -176,6 +179,49 @@ namespace MyApp.Api.Controllers
         }
 
         // POST /api/stock/adjust: stock.adjust.create, company-level (policy D2), item must be this company's.
+        // Whole-company stock walk, so like a restatement it needs every division.
+        private async Task<Built> BuildInvoiceStockByAmountAsync(int companyId, JsonElement args)
+        {
+            await Need("stock.policy.manage");
+            await AssertDivisionWriteAsync(companyId, null);
+            var invoiceId = IdArg(args, "invoiceId");
+            InvoiceStockByAmount.Plan plan;
+            try { plan = await InvoiceStockByAmount.PlanAsync(_context, companyId, invoiceId); }
+            catch (InvoiceStockByAmount.Refused ex) { throw new ToolError(ex.Message); }
+            var preview = new
+            {
+                plan.InvoiceId,
+                plan.InvoiceNumber,
+                invoiceDate = Ymd(plan.InvoiceDate),
+                items = plan.Items.Select(i => new
+                {
+                    i.ItemTypeId,
+                    i.ItemTypeName,
+                    i.HsCode,
+                    amount = i.Amount,
+                    stockOutNow = i.StockOutNow,
+                    stockOutAfter = i.StockOutAfter,
+                    itemValueNow = i.ValueNow,
+                    itemValueAfter = i.ValueAfter,
+                }),
+                invoiceChanges = false,
+                currency = "PKR",
+            };
+            return new Built(preview,
+                $"Invoice #{plan.InvoiceNumber} in company {companyId} takes its amount out of stock: " +
+                string.Join("; ", plan.Items.Select(i => $"{i.ItemTypeName} {i.StockOutNow:0.####} -> {i.StockOutAfter:0.####}")),
+                async () =>
+                {
+                    try
+                    {
+                        var done = await InvoiceStockByAmount.ApplyAsync(_context, Svc<IPostingService>(), Svc<IAuditLogService>(),
+                            companyId, invoiceId, User.Identity?.Name);
+                        return ($"Invoice:{done.InvoiceId}", $"Invoice #{done.InvoiceNumber} now takes its amount out of stock ({done.Items.Count} item(s)).");
+                    }
+                    catch (InvoiceStockByAmount.Refused ex) { throw new ToolError(ex.Message); }
+                });
+        }
+
         private async Task<Built> BuildStockAdjustmentAsync(int companyId, JsonElement args)
         {
             await Need("stock.adjust.create");

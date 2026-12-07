@@ -1922,7 +1922,8 @@ that is not its billed `Quantity`. `Helpers/StockOutQuantity.cs` is the ONE rule
   stores null. Never widen that bound: a free second quantity is an unchecked
   second book.
   (A company selling by value -- 5b-24 -- is different: there the quantity is
-  the FIFO walk's, never a caller's.)
+  the FIFO walk's, never a caller's. So is an old invoice put right by MCP
+  `prepare_invoice_stock_by_amount`, see 5b-24.)
 - **Set only by pricing from an amount**: the two invoice forms
   (`utils/fifoPricing.js` `amountStock` / `rowStockQuantity`) and MCP
   `prepare_bill` lines that give `amount` (`StockOutQuantity.PriceFromAmount`,
@@ -2005,6 +2006,22 @@ sheet and the software drifted every month.
   never takes a whole bin).
 - **5b-23's one-unit bound does not apply here**: the stored quantity is the
   walk's, not a caller's. Lines before the date keep 5b-23 exactly.
+- **An invoice from before the watermark can be put on the amount rule, one at
+  a time** (2026-12-08, maintainer's decision: no new setting, the watermark
+  never moves). MCP `prepare_invoice_stock_by_amount` (`stock.policy.manage`,
+  every division) -> `Helpers/InvoiceStockByAmount`: the ERP works out the
+  quantity that lands the item's value where the walk would put it if this
+  invoice sold by value (bisection on the quantity walk, so a shortfall settled
+  by a later GD comes out right too), then stores it on the movement and on the
+  line's `StockQuantity` (split by quantity), re-posts the relief from the
+  invoice date, and audits `INVOICE_STOCK_BY_AMOUNT`. The invoice, its print and
+  its FBR filing never change. Refused: an invoice already past the watermark, a
+  note, voided or FBR-cancelled, an opening balance, a note against it, a locked
+  period, an overlay company, an item in two movements. Only for invoices whose
+  cost is far from their amount and the consultant deducted the amount: on AY's
+  October most old invoices already agreed with the sheet and were left alone.
+  Suite: `scripts/test_invoice_stock_by_amount.py --base <url> --db <local db>`
+  (moves the LOCAL watermark and restores it).
 - Remaining differences against the sheet are real ones: an invoice on the wrong
   item, a sheet typo, or the consultant drawing a different GD row (per-HS
   totals still agree).
@@ -2585,6 +2602,7 @@ them can be resolved from FBR.
 | Import Tax Desk (register, input-tax worksheet, tie-out) | `python scripts/test_import_tax_desk.py` | `27/27 checks passed` |
 | Dashboards (shared sale filter, receivables, landed margin, tax position, drills tie, permissions) | `python scripts/test_dashboard_kpis.py` (add `--db "<conn>"` for the DB-backed cases); `node scripts/test_dashboard_ui.mjs` | `197/197 checks passed` (with `--db`); `20 passed, 0 failed` |
 | Invoices take their amount out of stock (5b-24): GD first, any quantity, late GD, edit, delete, back-dated, MCP, selling before the GD lands (no refusal; the next GD pays the oldest pre-sale first; weighted average still refuses) | `python scripts/test_stock_sale_by_value.py --base <url>` | `all sale-by-value checks passed` |
+| An old invoice takes its amount out (MCP `prepare_invoice_stock_by_amount`): plan saves nothing, commit leaves invoice and filing alone, a later GD settles a shortfall, refusals, permission | `python scripts/test_invoice_stock_by_amount.py --base <url> --db <local db>` | `15/15 invoice stock-by-amount checks passed` |
 | GD charges, customs units, letters of credit | `python scripts/test_import_charges_units_lcs.py` | `24/24 checks passed` |
 | Inventory Overlay (two books, one total; normal mode unchanged) | `python scripts/test_inventory_overlay.py` (add `--db <branch db>` for the submitted-lock case) | `71/71 checks passed` (1 skipped without `--db`) |
 | Hosted MCP: door, premium grant, company / division isolation, catalog, activity | `python scripts/test_mcp_isolation.py --base <url> --db <local db>` | `45/45 isolation checks passed` |

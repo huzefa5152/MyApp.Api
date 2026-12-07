@@ -87,6 +87,7 @@ public static class McpToolAccessCatalog
         new("check_bill_stock_cost", "Stock", "Compare invoice amounts with the stock value they took out", new[] { "stock.dashboard.view" }),
         new("get_stock_tie_out", "Stock", "Read the month-end stock tie-out", new[] { "importcosting.taxdesk.view" }),
         new("prepare_stock_adjustment", "Stock", "Prepare a stock adjustment", new[] { "stock.adjust.create" }, McpScopes.Stock, Write: true),
+        new("prepare_invoice_stock_by_amount", "Stock", "Prepare an old invoice to take its amount out of stock", new[] { "stock.policy.manage" }, McpScopes.Stock, Write: true),
         new("search_withholding_receipts", "Receipts and payments", "Find withholding tax receipts", new[] { "withholdingtax.list.view" }),
         new("get_withholding_receipt", "Receipts and payments", "Read a withholding tax receipt", new[] { "withholdingtax.list.view" }),
         new("prepare_withholding_receipt", "Receipts and payments", "Prepare a withholding tax receipt", new[] { "withholdingtax.manage.create", "withholdingtax.manage.update" }, McpScopes.Receipts, Write: true),
