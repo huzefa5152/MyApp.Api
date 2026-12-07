@@ -129,7 +129,9 @@ foreach (var id in ids)
 foreach (var (key, _) in cuts)
     Console.Error.WriteLine($"stock at {key,-5}: value {totals[key].Value:#,##0.00}  sales tax {totals[key].Tax:#,##0.00}");
 
-var invoices = await db.Invoices.Where(i => i.CompanyId == co.Id && i.Date >= monthStart && i.Date < monthEnd && !i.IsCancelled)
+var invoices = await db.Invoices.Where(i => i.CompanyId == co.Id && i.Date >= monthStart && i.Date < monthEnd && !i.IsCancelled
+                                         // Cancelled at FBR: its stock came back, so it sold nothing.
+                                         && i.FbrCancelledAt == null)
     .Select(i => new
     {
         i.Id,
