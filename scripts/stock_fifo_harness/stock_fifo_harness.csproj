@@ -16,5 +16,7 @@
     <Compile Include="..\..\Helpers\GdFifoValuation.cs" />
     <Compile Include="..\..\Helpers\BackdatedGdRestatement.Lines.cs" />
     <Compile Include="..\..\Helpers\StockOutQuantity.cs" />
+    <Compile Include="..\..\Helpers\StockSheetReconciler.cs" />
+    <Compile Include="..\..\DTOs\StockDtos.cs" />
   </ItemGroup>
 </Project>

@@ -89,7 +89,9 @@ namespace MyApp.Api.Controllers
                     {
                         companyId = CompanyProp, itemTypeId = Int(), mode = new { type = "string", @enum = new[] { "set", "delta" } },
                         targetQuantity = new { type = "string" }, targetValueExcludingTax = MoneyProp, delta = new { type = "string" }, valueDelta = MoneyProp,
-                        unitCostExcludingTax = MoneyProp, salesTaxRate = new { type = "string" }, movementDate = DateProp, notes = Str(500), isValuationCorrection = new { type = "boolean" }, idempotencyKey = IdemProp,
+                        unitCostExcludingTax = MoneyProp, salesTaxRate = new { type = "string" }, movementDate = DateProp, notes = Str(500), isValuationCorrection = new { type = "boolean" },
+                        confirmAfterStockSheet = new { type = "boolean", description = "A value change dated in a later month than the item's last stock-sheet match is refused unless true. A correction to that sheet belongs on its date." },
+                        idempotencyKey = IdemProp,
                     }, "companyId", "itemTypeId", "mode"),
                     Build: BuildStockAdjustmentAsync, PerHour: 30, Noun: "stock adjustments"),
 
@@ -194,6 +196,7 @@ namespace MyApp.Api.Controllers
                 MovementDate = DateArg(args, "movementDate") ?? PakistanClock.Today,
                 Notes = OptText(args, "notes", 500),
                 IsValuationCorrection = OptBool(args, "isValuationCorrection") ?? false,
+                ConfirmAfterStockSheet = OptBool(args, "confirmAfterStockSheet") ?? false,
             };
             if (mode == "set" && dto.TargetQuantity == null && dto.TargetValueExcludingTax == null) throw new ToolError("Give targetQuantity and/or targetValueExcludingTax.");
             if (mode == "delta" && dto.Delta == 0m && dto.ValueDelta is null or 0m) throw new ToolError("Give a quantity change (delta) and/or a value change (valueDelta).");

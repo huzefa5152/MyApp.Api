@@ -699,5 +699,57 @@ List<string> Order(Result r, int movementId) => r.Takes[movementId].Select(t => 
         $"{rr.ShortfallValue} / {rr.Position.ValueExcludingTax}");
 }
 
+// ── A sheet valued unlike the GD on record (AY, Oct 2026) ────────────
+// A draft sheet valued a GD's lines far below what the GD was recorded at;
+// reconciling to it wrote the GD down.
+{
+    var recorded = new[]
+    {
+        new StockSheetReconciler.RecordedGdLine("GD-DRAFT-1", "9019.1000", "DESK FAN", 1320m, 6_600_000m),
+        new StockSheetReconciler.RecordedGdLine("GD-DRAFT-1", "3926.9099", "ADHESIVE TAPE", 660m, 858_000m),
+        new StockSheetReconciler.RecordedGdLine("GD-DRAFT-1", "3926.9099", "PLASTIC WARE", 230m, 115_000m),
+    };
+    MyApp.Api.DTOs.StockReconcileSheetRowDto Row(int n, string gd, string hs, string name, decimal q, decimal v) => new()
+    {
+        SourceRow = n, LotRef = gd, HsCode = hs, ItemNameOnSheet = name, BalanceQuantity = q, BalanceValueExcludingTax = v,
+    };
+    var draft = StockSheetReconciler.CheckGdValues(new[] { Row(107, "GD-DRAFT-1", "9019.1000:-", "FAN", 1200m, 1_020_000m) }, recorded);
+    Check("gd value: a draft row at 850 / unit against a GD of 5,000 is flagged",
+        draft.Count == 1 && draft[0].RecordedUnitValue == 5000m && draft[0].ValueEffect == -4_980_000m,
+        draft.Count == 0 ? "none" : $"{draft[0].RecordedUnitValue} / {draft[0].ValueEffect}");
+    var right = StockSheetReconciler.CheckGdValues(new[] { Row(107, "gd draft 1", "9019.1000", "DESK FAN", 1320m, 6_600_000m) }, recorded);
+    Check("gd value: the corrected row matches (GD and HS written differently)", right.Count == 0, $"{right.Count}");
+    var sold = StockSheetReconciler.CheckGdValues(new[] { Row(21, "GD-DRAFT-1", "3926.9099", "ADHESIVE TAPE", 100m, 130_000m) }, recorded);
+    Check("gd value: a part-sold row is checked per unit, so it still matches", sold.Count == 0, $"{sold.Count}");
+    var named = StockSheetReconciler.CheckGdValues(new[] { Row(22, "GD-DRAFT-1", "3926.9099", "PLASTIC WARE", 230m, 858_000m) }, recorded);
+    Check("gd value: two products under one HS code are told apart by name", named.Count == 1 && named[0].RecordedUnitValue == 500m,
+        named.Count == 0 ? "none" : $"{named[0].RecordedUnitValue}");
+    var unnamed = StockSheetReconciler.CheckGdValues(new[] { Row(23, "GD-DRAFT-1", "3926.9099", "PLASTIC STRIP", 50m, 50m * 600m) }, recorded);
+    Check("gd value: an unnamed row inside the range of the GD's lines is not flagged", unnamed.Count == 0, $"{unnamed.Count}");
+    var crumbs = StockSheetReconciler.CheckGdValues(new[] { Row(24, "GD-DRAFT-1", "9019.1000", "FAN", 0.1m, 100m) }, recorded);
+    Check("gd value: a difference under 1,000 is not flagged", crumbs.Count == 0, $"{crumbs.Count}");
+    var other = StockSheetReconciler.CheckGdValues(new[] { Row(25, "KAPE-HC-1", "9019.1000", "FAN", 10m, 10m) }, recorded);
+    Check("gd value: a GD the books never recorded is not checked", other.Count == 0, $"{other.Count}");
+    var left = Row(26, "GD-DRAFT-1", "9019.1000", "FAN", 1200m, 1_020_000m);
+    left.ChosenItemTypeId = StockSheetReconciler.LeaveOut;
+    Check("gd value: a row the operator left out is not checked",
+        StockSheetReconciler.CheckGdValues(new[] { left }, recorded).Count == 0);
+
+    var req = new MyApp.Api.DTOs.StockReconcileRequestDto
+    {
+        AsOf = D(2026, 10, 31),
+        Rows = new() { Row(107, "GD-DRAFT-1", "9019.1000", "FAN", 1320m, 1_020_000m) },
+    };
+    var item = new StockSheetReconciler.Item(1, "Desk Fan", "9019.1000", "Pcs", 1320m, 6_600_000m,
+        new[] { new StockSheetReconciler.Pool("GD-DRAFT-1", "9019.1000", 1320m, 6_600_000m) }, Array.Empty<string>());
+    var refused = StockSheetReconciler.Plan(req, new[] { item }, recorded);
+    Check("gd value: the plan cannot be applied until the difference is accepted",
+        refused.CanApply == false && refused.GdValueDifferences.Count == 1, $"{refused.CanApply} {refused.GdValueDifferences.Count}");
+    req.AcceptGdValueDifferences = true;
+    var accepted = StockSheetReconciler.Plan(req, new[] { item }, recorded);
+    Check("gd value: accepted, the plan applies and still lists the row", accepted.CanApply && accepted.GdValueDifferences.Count == 1,
+        $"{accepted.CanApply} {accepted.GdValueDifferences.Count}");
+}
+
 Console.WriteLine($"{passed + failed} checks, {failed} failed");
 return failed == 0 ? 0 : 1;

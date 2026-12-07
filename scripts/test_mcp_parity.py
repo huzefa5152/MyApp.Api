@@ -398,6 +398,11 @@ r, text = call(T, "prepare_stock_reconcile", {"companyId": A, "asOf": TODAY, "is
 check("stock reconcile prepares a plan, or says what to resolve (never a denial)", "denied" not in text.lower(), text)
 if not r:
     call(T, "cancel_action", {"planId": json.loads(text)["planId"]})
+# The two confirmations the screen asks for are arguments too (2026-12-07).
+r, text = call(T, "prepare_stock_reconcile", {"companyId": A, "asOf": TODAY, "isStockCount": True, "sourceFile": "mcpp sheet", "acceptGdValueDifferences": False, "replaceEarlierReconcile": True, "rows": rows or [{"sourceRow": 1, "itemNameOnSheet": name_a, "balanceQuantity": "0", "balanceValueExcludingTax": "0", "chosenItemTypeId": bolt_a}]})
+check("stock reconcile takes acceptGdValueDifferences and replaceEarlierReconcile", "denied" not in text.lower() and "additional" not in text.lower(), text)
+if not r:
+    call(T, "cancel_action", {"planId": json.loads(text)["planId"]})
 refused(T, "stock reconcile choosing B's item", "prepare_stock_reconcile", {"companyId": A, "asOf": TODAY, "isStockCount": True, "rows": [{"sourceRow": 1, "itemNameOnSheet": "x", "balanceQuantity": "1", "balanceValueExcludingTax": "1", "chosenItemTypeId": bolt_b}]})
 
 # ── phase 4 ──────────────────────────────────────────────────────────

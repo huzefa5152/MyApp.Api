@@ -634,7 +634,7 @@ export default function StockDashboardPage() {
     setSaving(true);
     try {
       const setMode = adjustDraft.mode === "set";
-      const { data } = await adjustStock({
+      const send = (confirmAfterStockSheet) => adjustStock({
         companyId: selectedCompany.id,
         itemTypeId: parseInt(adjustDraft.itemTypeId),
         mode: adjustDraft.mode,
@@ -657,7 +657,17 @@ export default function StockDashboardPage() {
         movementDate: adjustDraft.movementDate,
         notes: adjustDraft.notes || null,
         isValuationCorrection: !!adjustDraft.isValuationCorrection,
+        confirmAfterStockSheet,
       });
+      let data;
+      try {
+        ({ data } = await send(false));
+      } catch (err) {
+        if (err.response?.status !== 409 || err.response?.data?.code !== "after_stock_sheet") throw err;
+        const ok = await confirm({ title: "Dated after the stock sheet?", message: err.response.data.error, variant: "warning", confirmText: "Keep this date" });
+        if (!ok) return;
+        ({ data } = await send(true));
+      }
       notify(data?.message || "Adjustment recorded.", "success");
       closeAdjust();
       fetchAll();
@@ -2022,7 +2032,7 @@ export default function StockDashboardPage() {
             </>
           )}
           <Field label="Date"><input type="date" required style={mInput} value={adjustDraft.movementDate} onChange={e => setAdjustDraft({ ...adjustDraft, movementDate: e.target.value })} /></Field>
-          <Field label="Notes"><input type="text" style={mInput} value={adjustDraft.notes} onChange={e => setAdjustDraft({ ...adjustDraft, notes: e.target.value })} placeholder="e.g. count correction, breakage" /></Field>
+          <Field label="Notes"><input type="text" style={mInput} value={adjustDraft.notes} onChange={e => setAdjustDraft({ ...adjustDraft, notes: e.target.value })} placeholder="e.g. count correction, breakage (required when the value changes)" /></Field>
           {/* Decides where the books post it: a loss of the period is an
               expense, a fix to an earlier wrong figure goes to equity. */}
           <Field label="What is this?">

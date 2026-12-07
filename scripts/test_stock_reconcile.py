@@ -189,6 +189,47 @@ def main():
                    or (i["useSheetQuantity"] and not near(i["sheetQuantity"], i["onHand"], 1e-4))]
         check("nothing is left to change", not changed, str(changed))
 
+        print("\n-- 7. A month reconciled twice --")
+        # AY, Oct 2026: October was reconciled to a draft sheet, then the
+        # consultant sent a corrected one. A second reconcile of a month says
+        # which sheet it replaces and waits for a yes.
+        p = requests.post(f"{api}/stock/company/{cid}/reconcile/plan", headers=h, json=req, timeout=120).json()
+        earlier = [e.get("sourceFile") for e in p.get("earlierReconciles", [])]
+        check("planning the month again names the sheet it was reconciled to", earlier == ["recon.xlsx"], str(earlier))
+        check("...and Apply waits for a confirmation",
+              p.get("canApply") is False and any("already reconciled" in m for m in p.get("messages", [])), str(p.get("messages")))
+        p = requests.post(f"{api}/stock/company/{cid}/reconcile/plan", headers=h,
+                          json={**req, "replaceEarlierReconcile": True}, timeout=120).json()
+        check("confirmed, the plan applies", p.get("canApply") is True, str(p.get("messages")))
+        r = requests.post(f"{api}/stock/company/{cid}/reconcile/apply", headers=h, json=req, timeout=300)
+        check("an unconfirmed second apply is refused and changes nothing", r.status_code == 400, f"{r.status_code} {r.text[:200]}")
+        p = requests.post(f"{api}/stock/company/{cid}/reconcile/plan", headers=h,
+                          json={**req, "asOf": "2026-08-31"}, timeout=120).json()
+        check("another month is not held up", not p.get("earlierReconciles"), str(p.get("earlierReconciles")))
+
+        print("\n-- 8. A value correction says why, and in which month --")
+        # AY, 4 Dec 2026: an October value was corrected with no reason,
+        # dated December; October stayed short.
+        def adjust(**kw):
+            return requests.post(f"{api}/stock/adjust", headers=h, timeout=120, json={
+                "companyId": cid, "itemTypeId": pump, "mode": "delta", "delta": 0, "valueDelta": 100, **kw})
+        r = adjust(movementDate="2026-09-30")
+        check("a value change with no reason is refused", r.status_code == 400 and "why" in r.text, f"{r.status_code} {r.text[:200]}")
+        r = adjust(movementDate="2026-10-15", notes="late correction")
+        body = r.json() if r.status_code == 409 else {}
+        check("one dated in a later month than the stock sheet asks first, naming the sheet's date",
+              r.status_code == 409 and body.get("code") == "after_stock_sheet" and "30-09-2026" in body.get("error", ""),
+              f"{r.status_code} {r.text[:300]}")
+        on = {x["itemTypeId"]: x for x in requests.get(f"{api}/stock/company/{cid}/onhand", headers=h, timeout=60).json()}
+        check("...and nothing was written", near(on[pump]["valueExcludingTax"], 21000), str(on[pump]["valueExcludingTax"]))
+        r = adjust(movementDate="2026-10-15", notes="a new change in October", confirmAfterStockSheet=True)
+        check("confirmed, it is recorded", r.ok, f"{r.status_code} {r.text[:200]}")
+        r = adjust(movementDate="2026-09-30", notes="corrects the September sheet", valueDelta=-100)
+        check("a correction dated on the sheet's own date needs no confirmation", r.ok, f"{r.status_code} {r.text[:200]}")
+        r = requests.post(f"{api}/stock/adjust", headers=h, timeout=120, json={
+            "companyId": cid, "itemTypeId": pump, "mode": "delta", "delta": 1, "movementDate": "2026-10-15"})
+        check("a quantity-only change needs neither", r.ok, f"{r.status_code} {r.text[:200]}")
+
         print("\n-- 5. A company that does not exist --")
         # Cross-company access is pinned in test_tenant_isolation.py suite 21;
         # here the seed admin passes the access guard and the request must still

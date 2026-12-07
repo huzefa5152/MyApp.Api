@@ -472,6 +472,11 @@
         public decimal? TargetActualCostExcludingTax { get; set; }
         public DateTime MovementDate { get; set; }
         public string? Notes { get; set; }
+        /// <summary>The operator has seen that this value change is dated in a later
+        /// month than the item's last stock-sheet match, and means that month.
+        /// Without it such a change is refused (AY, 4 Dec 2026: an October
+        /// correction dated December left October short).</summary>
+        public bool ConfirmAfterStockSheet { get; set; }
 
         /// <summary>
         /// True = this corrects an earlier figure (wrong opening or imported
@@ -793,6 +798,39 @@
         /// sheet dated later turns that month's documents into "late" ones (AY,
         /// Sep 2026 sheet dated 18 Oct).</summary>
         public bool IsStockCount { get; set; }
+        /// <summary>Apply only: the operator has checked the rows whose value per
+        /// unit differs from the GD the books recorded, and the SHEET is right
+        /// (AY, Oct 2026: a draft sheet valued a GD at a fraction of the
+        /// recorded GD, and reconciling to it wrote the GD down).</summary>
+        public bool AcceptGdValueDifferences { get; set; }
+        /// <summary>Apply only: the month was already reconciled to another
+        /// sheet, and this one replaces it for every item it lists.</summary>
+        public bool ReplaceEarlierReconcile { get; set; }
+    }
+
+    /// <summary>A sheet row whose value per unit is not the value per unit the
+    /// books recorded for that GD line when the GD was entered.</summary>
+    public class StockReconcileGdValueDto
+    {
+        public int SourceRow { get; set; }
+        public string? GdNumber { get; set; }
+        public string? HsCode { get; set; }
+        public string ItemNameOnSheet { get; set; } = "";
+        public decimal SheetQuantity { get; set; }
+        public decimal SheetValueExcludingTax { get; set; }
+        public decimal SheetUnitValue { get; set; }
+        public decimal RecordedUnitValue { get; set; }
+        /// <summary>What the books would lose (negative) or gain if this row
+        /// were reconciled as it stands: quantity x (sheet - recorded) per unit.</summary>
+        public decimal ValueEffect { get; set; }
+    }
+
+    /// <summary>A reconcile already applied for the same month end.</summary>
+    public class StockReconcileEarlierDto
+    {
+        public string? SourceFile { get; set; }
+        public DateTime EnteredAt { get; set; }
+        public int ItemCount { get; set; }
     }
 
     public class StockReconcileLineDto
@@ -871,6 +909,12 @@
         public bool CanApply { get; set; }
         public bool Applied { get; set; }
         public List<string> Messages { get; set; } = new();
+        /// <summary>Rows valued differently from the GD the books recorded.
+        /// Apply is refused until they are corrected or accepted.</summary>
+        public List<StockReconcileGdValueDto> GdValueDifferences { get; set; } = new();
+        /// <summary>Earlier reconciles of the same month end. Apply is refused
+        /// until the operator confirms this sheet replaces them.</summary>
+        public List<StockReconcileEarlierDto> EarlierReconciles { get; set; } = new();
     }
 
     /// <summary>One GD line an item holds now (a FIFO pool), for the split tool.</summary>

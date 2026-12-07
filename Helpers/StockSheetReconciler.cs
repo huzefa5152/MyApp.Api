@@ -32,8 +32,61 @@ namespace MyApp.Api.Helpers
         public sealed record Item(int ItemTypeId, string Name, string? HsCode, string? Unit,
             decimal OnHand, decimal Value, IReadOnlyList<Pool> Pools, IReadOnlyList<string> OtherNames);
 
+        /// <summary>A GD line as the books recorded it when the GD was entered.</summary>
+        public sealed record RecordedGdLine(string GdNumber, string? HsCode, string? Description, decimal Quantity, decimal Value);
+
+        /// <summary>A row is flagged when its value per unit is more than this
+        /// fraction away from the recorded GD line's ...</summary>
+        public const decimal GdValueTolerance = 0.05m;
+        /// <summary>... and the difference is worth more than this.</summary>
+        public const decimal GdValueMinimumEffect = 1000m;
+
+        /// <summary>
+        /// Sheet rows whose value per unit is not what the books recorded for
+        /// that GD line. Value per unit, not value: it does not change as the
+        /// line is sold, so a part-sold row is checked like a full one. Where a
+        /// GD carries several lines under the HS code, the row is checked
+        /// against the line with its name, else against the range of them.
+        /// </summary>
+        public static List<StockReconcileGdValueDto> CheckGdValues(
+            IEnumerable<StockReconcileSheetRowDto> rows, IEnumerable<RecordedGdLine> recorded)
+        {
+            var byGd = recorded.Where(l => l.Quantity > 0m && l.Value > 0m)
+                .GroupBy(l => (Gd(l.GdNumber), Hs(l.HsCode)))
+                .ToDictionary(g => g.Key, g => g.ToList());
+            var found = new List<StockReconcileGdValueDto>();
+            foreach (var r in rows)
+            {
+                if (r.ChosenItemTypeId == LeaveOut || r.BalanceQuantity <= 0.00005m || r.BalanceValueExcludingTax <= 0m) continue;
+                if (!byGd.TryGetValue((Gd(r.LotRef), Hs(r.HsCode)), out var lines)) continue;
+                var unit = r.BalanceValueExcludingTax / r.BalanceQuantity;
+                var named = lines.Where(l => Name(l.Description) == Name(r.ItemNameOnSheet)).ToList();
+                var units = (named.Count > 0 ? named : lines).Select(l => l.Value / l.Quantity).ToList();
+                var lo = units.Min() * (1m - GdValueTolerance);
+                var hi = units.Max() * (1m + GdValueTolerance);
+                if (unit >= lo && unit <= hi) continue;
+                var nearest = units.OrderBy(u => Math.Abs(u - unit)).First();
+                var effect = Money(r.BalanceQuantity * (unit - nearest));
+                if (Math.Abs(effect) < GdValueMinimumEffect) continue;
+                found.Add(new StockReconcileGdValueDto
+                {
+                    SourceRow = r.SourceRow,
+                    GdNumber = r.LotRef,
+                    HsCode = r.HsCode,
+                    ItemNameOnSheet = r.ItemNameOnSheet,
+                    SheetQuantity = r.BalanceQuantity,
+                    SheetValueExcludingTax = Money(r.BalanceValueExcludingTax),
+                    SheetUnitValue = Math.Round(unit, 4),
+                    RecordedUnitValue = Math.Round(nearest, 4),
+                    ValueEffect = effect,
+                });
+            }
+            return found.OrderBy(f => f.SourceRow).ToList();
+        }
+
         public static StockReconcilePlanDto Plan(
-            StockReconcileRequestDto request, IReadOnlyCollection<Item> items)
+            StockReconcileRequestDto request, IReadOnlyCollection<Item> items,
+            IReadOnlyCollection<RecordedGdLine>? recorded = null)
         {
             var plan = new StockReconcilePlanDto { AsOf = request.AsOf.Date };
             var byId = items.ToDictionary(i => i.ItemTypeId);
@@ -177,6 +230,15 @@ namespace MyApp.Api.Helpers
             plan.PlannedValueExcludingTax = Money(items.Where(i => !touchedIds.Contains(i.ItemTypeId)).Sum(i => i.Value)
                                                  + touched.Sum(i => i.TargetValueExcludingTax));
             plan.CanApply = touched.Count > 0 && plan.Items.All(i => i.Error == null) && plan.Unmatched.Count == 0;
+
+            plan.GdValueDifferences = CheckGdValues(request.Rows, recorded ?? Array.Empty<RecordedGdLine>());
+            if (plan.GdValueDifferences.Count > 0 && !request.AcceptGdValueDifferences)
+            {
+                plan.CanApply = false;
+                plan.Messages.Add($"{plan.GdValueDifferences.Count} row(s) value a GD line differently from the GD the books recorded "
+                    + $"(effect {plan.GdValueDifferences.Sum(d => d.ValueEffect):N2}). Ask the consultant which is right: "
+                    + "correct the sheet, or confirm the sheet is right before reconciling.");
+            }
             return plan;
         }
 

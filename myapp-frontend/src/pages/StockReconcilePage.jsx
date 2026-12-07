@@ -46,29 +46,38 @@ export default function StockReconcilePage() {
   const [qtyAreCorrections, setQtyAreCorrections] = useState(false);
   const [open, setOpen] = useState({});
   const [guideOpen, setGuideOpen] = useState(null);   // null = open until a file is chosen
+  // Two confirmations the server asks for before it applies (2026-12-07):
+  // rows valued unlike the GD the books recorded, and a month already
+  // reconciled to another sheet.
+  const [acceptGd, setAcceptGd] = useState(false);
+  const [replaceEarlier, setReplaceEarlier] = useState(false);
 
   const companyId = selectedCompany?.id;
   const canRun = has("stock.policy.manage") && has("spreadsheetimport.stock.run");
 
-  useEffect(() => { setRows(null); setPlan(null); setChoices({}); setUseSheet(null); }, [companyId]);
+  useEffect(() => { setRows(null); setPlan(null); setChoices({}); setUseSheet(null); setAcceptGd(false); setReplaceEarlier(false); }, [companyId]);
 
   const request = (overrides = {}) => ({
     asOf: monthEnd(month),
     sourceFile: file?.name,
     rows: (rows || []).map((r) => ({ ...r, chosenItemTypeId: choices[r.sourceRow] ?? null })),
+    acceptGdValueDifferences: acceptGd,
+    replaceEarlierReconcile: replaceEarlier,
     ...overrides,
   });
 
   // The plan is always built with the operator's quantity decisions (null on
   // the first pass = the server's proposals), so an item whose lines only fit
   // at the sheet's quantity clears its error the moment that box is ticked.
-  const replan = async (nextChoices = choices, nextUse = useSheet) => {
+  const replan = async (nextChoices = choices, nextUse = useSheet, nextAccept = acceptGd, nextReplace = replaceEarlier) => {
     setBusy(true);
     try {
       const { data } = await planStockReconcile(companyId, {
         asOf: monthEnd(month), sourceFile: file?.name,
         rows: (rows || []).map((r) => ({ ...r, chosenItemTypeId: nextChoices[r.sourceRow] ?? null })),
         useSheetQuantityItemTypeIds: nextUse ? [...nextUse] : null,
+        acceptGdValueDifferences: nextAccept,
+        replaceEarlierReconcile: nextReplace,
       });
       setPlan(data);
       setUseSheet(nextUse ?? new Set(data.items.filter((i) => i.useSheetQuantity).map((i) => i.itemTypeId)));
@@ -84,7 +93,7 @@ export default function StockReconcilePage() {
 
   const onUpload = async (f) => {
     if (!f || !companyId) return;
-    setFile(f); setBusy(true); setPlan(null); setChoices({}); setUseSheet(null);
+    setFile(f); setBusy(true); setPlan(null); setChoices({}); setUseSheet(null); setAcceptGd(false); setReplaceEarlier(false);
     try {
       const { data: profiles } = await getImportProfiles({ kind: "OpeningStock", companyId });
       const profile = (profiles || []).find((p) => p.isDefault) || (profiles || [])[0];
@@ -122,6 +131,9 @@ export default function StockReconcilePage() {
     setUseSheet(next);
     replan(choices, next);
   };
+
+  const toggleAcceptGd = () => { const v = !acceptGd; setAcceptGd(v); replan(choices, useSheet, v, replaceEarlier); };
+  const toggleReplace = () => { const v = !replaceEarlier; setReplaceEarlier(v); replan(choices, useSheet, acceptGd, v); };
 
   const corrections = useMemo(() => (plan?.items || [])
     .filter((i) => useSheet?.has(i.itemTypeId) && Math.abs(i.sheetQuantity - i.onHand) > 0.00005), [plan, useSheet]);
@@ -191,6 +203,50 @@ export default function StockReconcilePage() {
             <Tile label="Sheet total" value={money(plan.sheetValueExcludingTax)} />
             <Tile label="Items to change" value={`${changed.length} (${same} already match)`} />
           </div>
+
+          {(plan.earlierReconciles || []).length > 0 && (
+            <section style={{ ...st.card, ...st.warnCard }}>
+              <h2 style={st.h2}><MdWarningAmber color="#8a4b00" style={{ flexShrink: 0 }} /> This month was reconciled already</h2>
+              {plan.earlierReconciles.map((e) => (
+                <div key={`${e.sourceFile}${e.enteredAt}`} style={st.muted}>
+                  &ldquo;{e.sourceFile}&rdquo; · reconciled {new Date(e.enteredAt).toLocaleDateString()} · {e.itemCount} item(s)
+                </div>
+              ))}
+              <p style={st.muted}>Reconcile again only to a sheet that replaces that one. Every item on this sheet takes this sheet&rsquo;s values;
+                an item only the earlier sheet listed keeps them.</p>
+              <label style={st.check}>
+                <input type="checkbox" checked={replaceEarlier} onChange={toggleReplace} disabled={busy} />
+                This sheet replaces the earlier one
+              </label>
+            </section>
+          )}
+
+          {(plan.gdValueDifferences || []).length > 0 && (
+            <section style={{ ...st.card, ...st.warnCard }}>
+              <h2 style={st.h2}><MdErrorOutline color="#b71c1c" style={{ flexShrink: 0 }} /> Rows valued unlike the GD on record ({plan.gdValueDifferences.length})</h2>
+              <p style={st.muted}>These rows value a GD line at a different price per unit than the books recorded when the GD was entered.
+                Reconciling as they stand changes stock by {money(plan.gdValueDifferences.reduce((a, d) => a + d.valueEffect, 0))}.
+                Usually the sheet is a draft: ask the consultant before going on.</p>
+              <div style={{ overflowX: "auto" }}>
+                <table style={st.table}>
+                  <thead><tr><th>Row</th><th>GD</th><th>Product</th><th style={st.num}>Qty</th><th style={st.num}>Sheet / unit</th><th style={st.num}>GD / unit</th><th style={st.num}>Effect</th></tr></thead>
+                  <tbody>
+                    {plan.gdValueDifferences.map((d) => (
+                      <tr key={d.sourceRow}>
+                        <td>{d.sourceRow}</td><td>{d.gdNumber}</td><td>{d.itemNameOnSheet}</td>
+                        <td style={st.num}>{qty(d.sheetQuantity)}</td><td style={st.num}>{money(d.sheetUnitValue)}</td>
+                        <td style={st.num}>{money(d.recordedUnitValue)}</td><td style={st.num}>{money(d.valueEffect)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <label style={st.check}>
+                <input type="checkbox" checked={acceptGd} onChange={toggleAcceptGd} disabled={busy} />
+                The consultant confirmed the sheet is right for these rows
+              </label>
+            </section>
+          )}
 
           {plan.unmatched.length > 0 && (
             <section style={st.card}>
@@ -270,7 +326,7 @@ export default function StockReconcilePage() {
           <div style={st.footer}>
             <span style={st.muted}>
               {plan.canApply ? `${corrections.length} quantity correction(s) · ${plan.items.filter((i) => !i.error).length} item(s) restated`
-                : "Decide every highlighted row and item to continue."}
+                : (plan.messages || []).find((m) => m.includes("Confirm") || m.includes("consultant")) || "Decide every highlighted row and item to continue."}
             </span>
             {corrections.length > 0 && (
               <select value={qtyAreCorrections ? "correction" : "loss"} disabled={busy}
@@ -367,6 +423,7 @@ const st = {
   tileLabel: { fontSize: 12, color: "#5f6d7e", fontWeight: 600 },
   tileValue: { fontSize: "1.1rem", fontWeight: 700, color: colors.textPrimary, overflowWrap: "anywhere" },
   card: { background: "#fff", border: `1px solid ${colors.cardBorder}`, borderRadius: 10, padding: "0.85rem", margin: "0.75rem 0" },
+  warnCard: { borderColor: "#e0b25a", background: "#fffaf0" },
   issue: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(260px, 100%), 1fr))", gap: "0.5rem",
     padding: "0.55rem 0", borderTop: `1px solid ${colors.cardBorder}`, alignItems: "center" },
   issueText: { fontSize: 13.5, overflowWrap: "anywhere" },

@@ -1769,6 +1769,33 @@ namespace MyApp.Api.Controllers
                 });
             }
 
+            // A change of stock VALUE says why, and one dated in a later month
+            // than the item's last stock-sheet match is confirmed: a correction
+            // to that sheet belongs on its date, or the sheet's month stays
+            // wrong (AY, 4 Dec 2026: an October value fixed in December).
+            if (valueDelta != 0m)
+            {
+                if (string.IsNullOrWhiteSpace(dto.Notes))
+                    return BadRequest(new { error = "Say why the stock value changes (Notes)." });
+                if (!dto.ConfirmAfterStockSheet)
+                {
+                    var match = await _context.StockRestatementLines.AsNoTracking()
+                        .Where(l => l.CompanyId == dto.CompanyId && l.ItemTypeId == dto.ItemTypeId && l.SourceFile != null)
+                        .Select(l => new { l.StockMovement.MovementDate, l.SourceFile })
+                        .OrderByDescending(x => x.MovementDate).FirstOrDefaultAsync();
+                    if (match != null && StockSheetDates.MonthEnd(dto.MovementDate) > StockSheetDates.MonthEnd(match.MovementDate))
+                        return Conflict(new
+                        {
+                            code = "after_stock_sheet",
+                            stockSheetDate = match.MovementDate,
+                            sourceFile = match.SourceFile,
+                            error = $"This item was matched to the stock sheet \"{match.SourceFile}\" on {match.MovementDate:dd-MM-yyyy}. "
+                                  + $"If this corrects that sheet, date it {match.MovementDate:dd-MM-yyyy}. Dated {dto.MovementDate:dd-MM-yyyy}, "
+                                  + $"it changes {dto.MovementDate:MMMM yyyy} instead; confirm to keep this date.",
+                        });
+                }
+            }
+
             if (dto.SalesTaxRate is >= 0m and <= 100m)
                 rate = Math.Round(dto.SalesTaxRate.Value, 2, MidpointRounding.AwayFromZero);
 
@@ -2210,6 +2237,7 @@ namespace MyApp.Api.Controllers
                         MovementDate = plan.AsOf,
                         Notes = $"Reconciled to {file}",
                         IsValuationCorrection = req.QuantityDifferencesAreCorrections,
+                        ConfirmAfterStockSheet = true,
                     });
                     if (r is not OkObjectResult)
                         throw new InvalidOperationException($"The quantity of \"{item.ItemTypeName}\" could not be corrected: {DescribeResult(r)}.");
@@ -2368,7 +2396,45 @@ namespace MyApp.Api.Controllers
                     res?.Position.Quantity ?? 0m, res?.Position.ValueExcludingTax ?? 0m, pools, names);
             }).ToList();
 
-            return (null, StockSheetReconciler.Plan(req, items));
+            // The GD lines as the books recorded them, to catch a sheet that
+            // values a GD differently (AY, Oct 2026).
+            var recorded = await _context.ImportConsignmentLines.AsNoTracking()
+                .Where(l => l.ImportConsignment.CompanyId == companyId && l.Quantity > 0m)
+                .Select(l => new StockSheetReconciler.RecordedGdLine(l.ImportConsignment.GdNumber, l.HsCode,
+                    l.DescriptionOnSheet, l.Quantity, l.SellingValueExcludingTax))
+                .ToListAsync();
+            var plan = StockSheetReconciler.Plan(req, items, recorded);
+
+            // A month reconciled already: say to which sheet, and make the
+            // operator confirm this one replaces it.
+            var asOf = req.AsOf.Date;
+            plan.EarlierReconciles = await _context.StockRestatementLines.AsNoTracking()
+                .Where(l => l.CompanyId == companyId && l.StockMovement.MovementDate == asOf && l.SourceFile != null)
+                .GroupBy(l => new { l.SourceFile, l.StockMovement.CreatedAt })
+                .Select(g => new StockReconcileEarlierDto
+                {
+                    SourceFile = g.Key.SourceFile,
+                    EnteredAt = g.Key.CreatedAt,
+                    ItemCount = g.Select(x => x.ItemTypeId).Distinct().Count(),
+                })
+                .ToListAsync();
+            plan.EarlierReconciles = plan.EarlierReconciles
+                .GroupBy(e => e.SourceFile)
+                .Select(g => new StockReconcileEarlierDto
+                {
+                    SourceFile = g.Key,
+                    EnteredAt = g.Min(x => x.EnteredAt),
+                    ItemCount = g.Sum(x => x.ItemCount),
+                })
+                .OrderBy(e => e.EnteredAt).ToList();
+            if (plan.EarlierReconciles.Count > 0 && !req.ReplaceEarlierReconcile)
+            {
+                plan.CanApply = false;
+                plan.Messages.Add($"{asOf:dd-MM-yyyy} was already reconciled to "
+                    + string.Join(", ", plan.EarlierReconciles.Select(e => $"\"{e.SourceFile}\" ({e.EnteredAt:dd-MM-yyyy})"))
+                    + ". Confirm this sheet replaces it: every item on this sheet takes this sheet's values.");
+            }
+            return (null, plan);
         }
 
         /// <summary>The GD lines an item holds now (its FIFO pools), for the
@@ -2468,6 +2534,7 @@ namespace MyApp.Api.Controllers
                         TargetActualCostExcludingTax = act,
                         MovementDate = PakistanClock.Today,
                         Notes = note,
+                        ConfirmAfterStockSheet = true,
                         // Value moves between two items and nets to nil: a
                         // reclassification, never a loss.
                         IsValuationCorrection = true,

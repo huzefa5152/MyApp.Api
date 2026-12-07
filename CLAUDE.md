@@ -1654,7 +1654,29 @@ GD panel and Excel export all say which GDs it took.
   matching the books, or the very sheet loaded as opening stock, is exactly what
   reconciling is for; every READING check still applies. The screen offers the
   shipped `opening-stock-template.xlsx` as its sample. Suite:
-  `scripts/test_stock_reconcile.py` (20 checks); cross-company in tenant suite 21.
+  `scripts/test_stock_reconcile.py` (35 checks); cross-company in tenant suite 21.
+- **Three guards against reconciling to the wrong sheet** (2026-12-07, AY Traders:
+  October was reconciled on 14 Nov to a DRAFT sheet that valued one GD at a
+  fraction of what the books recorded, so the GD was written down; the
+  consultant then corrected their sheet, and one item was "fixed" by a December
+  revaluation with no reason, leaving October short):
+  1. **A row valued unlike its recorded GD** -- `StockSheetReconciler.CheckGdValues`
+     compares each row's value PER UNIT (unchanged by sales) with the
+     `ImportConsignmentLine` the books recorded (selling value / quantity; by name
+     where a GD has several lines under one HS code, else the range of them).
+     More than 5% and more than 1,000 off holds Apply until the operator ticks
+     that the consultant confirmed the sheet (`AcceptGdValueDifferences`).
+  2. **A month reconciled again** -- the plan lists the sheets that month end was
+     already reconciled to (`EarlierReconciles`) and holds Apply until
+     `ReplaceEarlierReconcile`. Same-date restatements apply in entry order, so the
+     later sheet wins for every item it lists; an item only the earlier sheet
+     listed keeps its values.
+  3. **A value correction says why, and in which month** -- `POST /stock/adjust`
+     refuses a value change with no Notes, and answers 409 `after_stock_sheet` for
+     one dated in a LATER month than the item's last stock-sheet match unless
+     `ConfirmAfterStockSheet` (the screen asks; reconcile and split pass it).
+  MCP `prepare_stock_reconcile` takes both confirmations and lists both checks in
+  its refusal; `prepare_stock_adjustment` takes `confirmAfterStockSheet`.
 - **A difference against a consultant's sheet is traced, then fixed at the
   invoice, then reconciled** -- the `reconcile-stock-sheet` skill, with the
   read-only tools in `scripts/stock_sheet_check` (sheet reader, stock reader,
@@ -2559,7 +2581,7 @@ them can be resolved from FBR.
 | GD costing import: line rules on both paths, leave-out, choose item, file identity | `python scripts/test_gd_import_costing.py`; `node scripts/test_gd_costing_entry.mjs`; `cd scripts/gd_costing_harness && dotnet run -c Release` | `476 passed, 0 failed`; `54/54 checks passed`; `145 checks, 0 failed` |
 | Revise a recorded GD from one sheet: round trip, changed / new / removed together, a quantity cut below what was sold goes below zero with a warning (refused where sales beyond stock are refused), Backfill refused, other company refused | `python scripts/test_gd_revision.py --base <url>` | `48 passed, 0 failed` |
 | Invoice Sales Detail: periods, filters, Excel = screen, Excel format pinned, access | `python scripts/test_invoice_sales_detail.py` (add `--db "<conn>"` for the FBR-submitted cases); `node scripts/test_invoice_sales_detail.mjs` | `64/64 checks passed` (with `--db`; 61 + 3 skipped without); `45/45 checks passed` |
-| FIFO by GD (claimed first, never blocks, WA unchanged) | `cd scripts/stock_fifo_harness && dotnet run -c Release`; `python scripts/test_stock_fifo.py`; `node scripts/test_fifo_pricing.mjs` | `248 checks, 0 failed`; `95/95 checks passed`; `26/26 checks passed` |
+| FIFO by GD (claimed first, never blocks, WA unchanged) | `cd scripts/stock_fifo_harness && dotnet run -c Release`; `python scripts/test_stock_fifo.py`; `node scripts/test_fifo_pricing.mjs` | `258 checks, 0 failed`; `95/95 checks passed`; `26/26 checks passed` |
 | Import Tax Desk (register, input-tax worksheet, tie-out) | `python scripts/test_import_tax_desk.py` | `27/27 checks passed` |
 | Dashboards (shared sale filter, receivables, landed margin, tax position, drills tie, permissions) | `python scripts/test_dashboard_kpis.py` (add `--db "<conn>"` for the DB-backed cases); `node scripts/test_dashboard_ui.mjs` | `197/197 checks passed` (with `--db`); `20 passed, 0 failed` |
 | Invoices take their amount out of stock (5b-24): GD first, any quantity, late GD, edit, delete, back-dated, MCP, selling before the GD lands (no refusal; the next GD pays the oldest pre-sale first; weighted average still refuses) | `python scripts/test_stock_sale_by_value.py --base <url>` | `all sale-by-value checks passed` |
