@@ -37,6 +37,8 @@ namespace MyApp.Api.Services.Implementations
         private const string NotAskedNote = "No stock on the books for this line, and new stock was not asked for.";
         private const string NotConfirmedNote = "No stock on the books for this line, and it was not confirmed as new stock.";
 
+        private readonly IAuditLogService _audit;
+
         public GdCostingImportService(
             AppDbContext db,
             IAccountService accounts,
@@ -44,9 +46,11 @@ namespace MyApp.Api.Services.Implementations
             IPostingService posting,
             IStockCostAuditService costAudit,
             StockRestatementService restatements,
+            IAuditLogService audit,
             ILogger<GdCostingImportService> logger)
         {
             _restatements = restatements;
+            _audit = audit;
             _db = db;
             _accounts = accounts;
             _imports = imports;
@@ -1770,6 +1774,27 @@ namespace MyApp.Api.Services.Implementations
                             Amount = p.Total,
                         });
                 }
+
+                // Audited inside the transaction, so the row exists exactly when
+                // the GD does. A revision's appended lines are audited by the
+                // revision itself.
+                if (appendTo == null)
+                    await _audit.LogAsync(new AuditLog
+                    {
+                        Timestamp = DateTime.UtcNow,
+                        Level = "Information",
+                        UserName = await _db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.Username).FirstOrDefaultAsync(),
+                        HttpMethod = "POST",
+                        RequestPath = "/api/spreadsheet-import/gd-costing/commit",
+                        StatusCode = 200,
+                        ExceptionType = "GD_COSTING_SAVE",
+                        // Each save is its own action: never folded into an earlier
+                        // row by the 24h dedup (built for error floods).
+                        Fingerprint = Guid.NewGuid().ToString("N"),
+                        Message = $"GD costing saved for company {dto.CompanyId} ({mode}) from {run.OriginalFileName}: " +
+                                  $"GD {string.Join(", ", consignmentsByGd.Values.Select(c => $"{c.GdNumber} (#{c.Id})"))}, {writtenLines.Count} line(s)",
+                        CompanyId = dto.CompanyId,
+                    });
 
                 if (tx != null) await tx.CommitAsync();
 

@@ -16,10 +16,13 @@ namespace MyApp.Api.Services.Implementations
         private readonly IStockCostAuditService _costAudit;
         private readonly ILogger<ImportConsignmentService> _logger;
 
+        private readonly IAuditLogService _audit;
+
         public ImportConsignmentService(AppDbContext db, IPostingService posting,
-            IStockCostAuditService costAudit, ILogger<ImportConsignmentService> logger)
+            IStockCostAuditService costAudit, IAuditLogService audit, ILogger<ImportConsignmentService> logger)
         {
             _db = db;
+            _audit = audit;
             _posting = posting;
             _costAudit = costAudit;
             _logger = logger;
@@ -263,6 +266,7 @@ namespace MyApp.Api.Services.Implementations
 
                 var companyId = consignment.CompanyId;
                 var mode = GdCostingImportModeNames.Normalize(consignment.Mode);
+                var lineCount = consignment.Lines.Count;
                 var result = new ImportConsignmentDeleteResultDto { GdNumber = consignment.GdNumber };
 
                 // ── Pass 1 (Task 23): a consignment with any settlement against
@@ -477,6 +481,25 @@ namespace MyApp.Api.Services.Implementations
                 // remaining walk, inside the same transaction.
                 if (arrivalMovements.Count > 0)
                     await _posting.PostInventoryPeriodsAsync(companyId, null);
+                // Audited inside the transaction, so the row exists exactly when
+                // the delete does.
+                await _audit.LogAsync(new AuditLog
+                {
+                    Timestamp = DateTime.UtcNow,
+                    Level = "Information",
+                    UserName = await _db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.Username).FirstOrDefaultAsync(),
+                    HttpMethod = "DELETE",
+                    RequestPath = $"/api/import-consignments/{id}",
+                    StatusCode = 200,
+                    ExceptionType = "GD_COSTING_DELETE",
+                    // Each delete is its own action: never folded into an earlier
+                    // row by the 24h dedup (built for error floods).
+                    Fingerprint = Guid.NewGuid().ToString("N"),
+                    Message = $"GD {consignment.GdNumber} (#{id}, {mode}, {lineCount} line(s)) deleted from company {companyId}: " +
+                              $"{result.ArrivalMovementsRemoved} arrival(s) removed, {result.BalancesCostReversed} balance(s) cost-reversed, " +
+                              $"{result.BalancesDeleted} balance(s) deleted, journal entry withdrawn: {(result.JournalEntryWithdrawn ? "yes" : "no")}",
+                    CompanyId = companyId,
+                });
                 await tx.CommitAsync();
 
                 if (result.ArrivalMovementsRemoved > 0)
