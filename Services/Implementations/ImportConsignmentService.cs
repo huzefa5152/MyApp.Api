@@ -17,12 +17,15 @@ namespace MyApp.Api.Services.Implementations
         private readonly ILogger<ImportConsignmentService> _logger;
 
         private readonly IAuditLogService _audit;
+        private readonly ISpreadsheetImportService _imports;
 
         public ImportConsignmentService(AppDbContext db, IPostingService posting,
-            IStockCostAuditService costAudit, IAuditLogService audit, ILogger<ImportConsignmentService> logger)
+            IStockCostAuditService costAudit, IAuditLogService audit, ISpreadsheetImportService imports,
+            ILogger<ImportConsignmentService> logger)
         {
             _db = db;
             _audit = audit;
+            _imports = imports;
             _posting = posting;
             _costAudit = costAudit;
             _logger = logger;
@@ -267,6 +270,11 @@ namespace MyApp.Api.Services.Implementations
                 var companyId = consignment.CompanyId;
                 var mode = GdCostingImportModeNames.Normalize(consignment.Mode);
                 var lineCount = consignment.Lines.Count;
+                // The upload(s) this GD came from: its own run, plus the run of
+                // any line a revision appended to it.
+                var runIds = consignment.Lines.Select(l => l.ImportRunId)
+                    .Append(consignment.ImportRunId)
+                    .OfType<int>().Distinct().ToList();
                 var result = new ImportConsignmentDeleteResultDto { GdNumber = consignment.GdNumber };
 
                 // ── Pass 1 (Task 23): a consignment with any settlement against
@@ -481,6 +489,24 @@ namespace MyApp.Api.Services.Implementations
                 // remaining walk, inside the same transaction.
                 if (arrivalMovements.Count > 0)
                     await _posting.PostInventoryPeriodsAsync(companyId, null);
+
+                // An upload whose every GD is now gone no longer blocks the same
+                // file: otherwise re-importing a file after deleting its GDs is
+                // refused as "already imported". A file with a GD still on the
+                // books keeps blocking, or a re-import would duplicate that GD.
+                var releasedRuns = 0;
+                foreach (var runId in runIds)
+                {
+                    var stillUsed = await _db.ImportConsignments.AnyAsync(c => c.ImportRunId == runId)
+                                    || await _db.ImportConsignmentLines.AnyAsync(l => l.ImportRunId == runId);
+                    if (stillUsed) continue;
+                    await _imports.SupersedeAsync(runId, companyId,
+                        $"Every GD from this file was deleted (last: GD {consignment.GdNumber}), so it may be imported again.", userId);
+                    releasedRuns++;
+                }
+                if (releasedRuns > 0)
+                    result.Messages.Add("Every GD from this file is now deleted, so the same file can be imported again.");
+
                 // Audited inside the transaction, so the row exists exactly when
                 // the delete does.
                 await _audit.LogAsync(new AuditLog
@@ -497,7 +523,8 @@ namespace MyApp.Api.Services.Implementations
                     Fingerprint = Guid.NewGuid().ToString("N"),
                     Message = $"GD {consignment.GdNumber} (#{id}, {mode}, {lineCount} line(s)) deleted from company {companyId}: " +
                               $"{result.ArrivalMovementsRemoved} arrival(s) removed, {result.BalancesCostReversed} balance(s) cost-reversed, " +
-                              $"{result.BalancesDeleted} balance(s) deleted, journal entry withdrawn: {(result.JournalEntryWithdrawn ? "yes" : "no")}",
+                              $"{result.BalancesDeleted} balance(s) deleted, journal entry withdrawn: {(result.JournalEntryWithdrawn ? "yes" : "no")}, " +
+                              $"upload released for re-import: {(releasedRuns > 0 ? "yes" : "no")}",
                     CompanyId = companyId,
                 });
                 await tx.CommitAsync();

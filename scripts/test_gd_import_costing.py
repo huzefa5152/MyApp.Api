@@ -2001,6 +2001,54 @@ def main():
             check("16c: the withdrawn journal entry now 404s",
                   je_after is not None and je_after.status_code == 404,
                   f"http {je_after.status_code if je_after is not None else 'n/a'}")
+
+            # 16c-reimport: deleting a file's only GD releases the file, so the very same
+            # file (same hash) imports again instead of "already imported".
+            check("16c-reimport: the delete says the file can be imported again",
+                  any("imported again" in m for m in na_del_res.get("messages") or []),
+                  f"result={na_del_res}")
+            r = gd_commit(api, h, {
+                "companyId": na_co, "fileSha256": na_prev.get("fileSha256"), "fileName": "na-del.xlsx",
+                "fileSizeBytes": na_prev.get("fileSizeBytes"), "lines": na_prev.get("lines", []),
+                "mode": "new-arrivals",
+            })
+            check("16c-reimport: the same file commits again after its GD was deleted",
+                  r.ok, f"http {r.status_code}: {r.text[:300]}")
+            again_cid = find_consignment_id(api, h, na_co, na_gd)
+            check("16c-reimport: the GD is back", again_cid is not None, f"cid={again_cid}")
+            if again_cid:
+                delete_consignment(api, h, again_cid)
+
+            # 16c-reimport: a file with two GDs stays blocked while either is still on
+            # the books -- re-importing it would duplicate that GD.
+            gd_a, gd_b = f"GD-DEL-2A-{tag}", f"GD-DEL-2B-{tag}"
+            rows2 = [row_cells(BASE_COLS, g, "8481.1000", desc=f"Del NewArr Item {tag}",
+                               qty=5, assessed=3000, st=18, ast=3, it=6, gddate="12-03-2026")
+                     for g in (gd_a, gd_b)]
+            r = gd_preview(api, h, na_co, build_sheet(BASE_HEADINGS, rows2), GD_MAPPING, mode="new-arrivals")
+            two_prev = r.json() if r.ok else {}
+            two_commit = {
+                "companyId": na_co, "fileSha256": two_prev.get("fileSha256"), "fileName": "two-gds.xlsx",
+                "fileSizeBytes": two_prev.get("fileSizeBytes"), "lines": two_prev.get("lines", []),
+                "mode": "new-arrivals",
+            }
+            r = gd_commit(api, h, two_commit)
+            check("16c-reimport: a two-GD file commits", r.ok, f"http {r.status_code}: {r.text[:300]}")
+            cid_a, cid_b = find_consignment_id(api, h, na_co, gd_a), find_consignment_id(api, h, na_co, gd_b)
+            r = delete_consignment(api, h, cid_a)
+            check("16c-reimport: deleting one of its GDs does not offer a re-import",
+                  r.ok and not any("imported again" in m for m in (r.json() or {}).get("messages") or []),
+                  f"http {r.status_code}: {r.text[:300]}")
+            r = gd_commit(api, h, two_commit)
+            check("16c-reimport: the file is still refused while its other GD is on the books",
+                  r.status_code == 400 and "already imported" in (r.json() or {}).get("message", ""),
+                  f"http {r.status_code}: {r.text[:300]}")
+            r = delete_consignment(api, h, cid_b)
+            check("16c-reimport: deleting the last GD releases the file",
+                  r.ok and any("imported again" in m for m in (r.json() or {}).get("messages") or []),
+                  f"http {r.status_code}: {r.text[:300]}")
+            r = gd_commit(api, h, two_commit)
+            check("16c-reimport: the file then commits again", r.ok, f"http {r.status_code}: {r.text[:300]}")
         finally:
             if not args.keep:
                 requests.delete(f"{api}/companies/{na_co}", headers=h, timeout=300)
