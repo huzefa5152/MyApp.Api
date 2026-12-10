@@ -1802,13 +1802,14 @@ namespace MyApp.Api.Controllers
                 rate = Math.Round(dto.SalesTaxRate.Value, 2, MidpointRounding.AwayFromZero);
 
             var written = new List<string>();
+            StockMovement? qtyMove = null;
 
             // Bypass the IsTrackingEnabled gate by writing directly: an explicit
             // adjustment is the operator's deliberate act, and it should land on
             // the ledger so it shows up as soon as tracking is turned on.
             if (qtyDelta != 0m)
             {
-                _context.StockMovements.Add(new StockMovement
+                _context.StockMovements.Add(qtyMove = new StockMovement
                 {
                     CompanyId = dto.CompanyId,
                     ItemTypeId = dto.ItemTypeId,
@@ -1892,6 +1893,13 @@ namespace MyApp.Api.Controllers
             await using var costTx = _context.Database.CurrentTransaction == null
                 ? await _context.Database.BeginTransactionAsync() : null;
             await _context.SaveChangesAsync();
+            // Fix the adjustment at the value it moved today: a month's
+            // invoices are typed in the next month and would re-cost it.
+            if (qtyMove != null)
+            {
+                await AdjustmentValueLock.LockAsSavedAsync(_context, qtyMove);
+                await _context.SaveChangesAsync();
+            }
 
             var after = await CurrentPositionAsync(dto.CompanyId, dto.ItemTypeId);
 
@@ -1953,19 +1961,7 @@ namespace MyApp.Api.Controllers
             int companyId, int itemTypeId, decimal qtyDelta, decimal? unitCost, decimal? actualUnitCost,
             DateTime movementDate)
         {
-            var open = await _context.OpeningStockBalances.AsNoTracking()
-                .Where(o => o.CompanyId == companyId && o.ItemTypeId == itemTypeId)
-                .GroupBy(o => o.ItemTypeId)
-                .Select(g => new
-                {
-                    Qty = g.Sum(o => o.Quantity),
-                    Value = g.Sum(o => o.ValueExcludingTax),
-                    ActualCost = g.Sum(o => o.ActualCostExcludingTax),
-                    Rate = g.Max(o => o.SalesTaxRate),
-                }).FirstOrDefaultAsync();
-            var moves = await _context.StockMovements.AsNoTracking()
-                .Where(m => m.CompanyId == companyId && m.ItemTypeId == itemTypeId).ToListAsync();
-            moves.Add(new StockMovement
+            var p = await AdjustmentValueLock.WalkItemAsync(_context, companyId, itemTypeId, null, new StockMovement
             {
                 Id = int.MaxValue,
                 CompanyId = companyId,
@@ -1976,10 +1972,7 @@ namespace MyApp.Api.Controllers
                 MovementDate = movementDate,
                 UnitCostExcludingTax = qtyDelta > 0m ? unitCost : null,
                 ActualUnitCostExcludingTax = qtyDelta > 0m ? actualUnitCost : null,
-            });
-            var costing = await StockCosting.LoadAsync(_context, companyId, new[] { itemTypeId });
-            var p = costing.Compute(itemTypeId, open?.Qty ?? 0m, open?.Value ?? 0m, open?.ActualCost ?? 0m,
-                open?.Rate ?? 0m, moves);
+            }, null);
             return (p.ValueExcludingTax, p.ActualValueExcludingTax);
         }
 

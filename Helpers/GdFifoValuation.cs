@@ -92,7 +92,11 @@ namespace MyApp.Api.Helpers
             decimal? ValueDelta,
             decimal? ActualDelta,
             string SourceType,
-            int? SourceId);
+            int? SourceId,
+            // A hand adjustment's value as SAVED (StockMovement.LockedValue*):
+            // it moves exactly this, however the pools change under it later.
+            decimal? LockedValue = null,
+            decimal? LockedActual = null);
 
         /// <summary>What one movement took from (or returned to) one pool.</summary>
         public readonly record struct Take(
@@ -451,8 +455,9 @@ namespace MyApp.Api.Helpers
                         var avg = CurrentAverage(pools, lastUnit, p => p.Value);
                         var avgActual = CurrentAverage(pools, lastUnitActual, p => p.ActualValue);
                         // A note by value puts back exactly its value.
-                        var unit = saleValue is decimal nv ? nv / rest : m.UnitCost ?? avg;
-                        var unitActual = m.ActualUnitCost ?? avgActual;
+                        var unit = saleValue is decimal nv ? nv / rest
+                            : m.LockedValue is decimal lv ? lv / rest : m.UnitCost ?? avg;
+                        var unitActual = m.LockedActual is decimal la ? la / rest : m.ActualUnitCost ?? avgActual;
                         var restValue = saleValue ?? Round(rest * unit);
                         var restActual = Round(rest * unitActual);
                         amount += restValue; actualAmount += restActual;
@@ -646,6 +651,19 @@ namespace MyApp.Api.Helpers
                         list.Add(new Take(ShortfallKey, need, sv, sa));
                     }
 
+                    // A hand adjustment moves the value it moved when it was
+                    // saved. Invoices for a month are typed in the next one, so
+                    // the pools under an adjustment keep changing after it is
+                    // saved; the difference goes back onto (or comes off) what
+                    // is still held. Nothing held: the walk's cost stands.
+                    // A pool never goes below zero, so only what Spread actually
+                    // moved changes the amount.
+                    if (m.LockedValue is decimal lockedOut)
+                        amount -= SpreadBack(pools, amount - lockedOut, p => p.Value, (p, x) => p.Value = x);
+                    if (m.LockedActual is decimal lockedActualOut)
+                        actualAmount -= SpreadBack(pools, actualAmount - lockedActualOut,
+                            p => p.ActualValue, (p, x) => p.ActualValue = x);
+
                     totalOut += m.Quantity; valueOut += amount; exactQty -= m.Quantity;
                     takes[m.Id] = list;
                     trace?.Add(new StockValuation.Step(m.Id, m.Quantity > 0m ? amount / m.Quantity : 0m,
@@ -745,6 +763,16 @@ namespace MyApp.Api.Helpers
                 left -= share;
                 set(p, Math.Max(0m, get(p) + share));
             }
+        }
+
+        /// <summary><see cref="Spread"/>, returning what it really moved.</summary>
+        private static decimal SpreadBack(List<Pool> pools, decimal delta,
+            Func<Pool, decimal> get, Action<Pool, decimal> set)
+        {
+            var held = pools.Where(p => p.Quantity > 0m).ToList();
+            var before = held.Sum(get);
+            Spread(pools, delta, get, set);
+            return held.Sum(get) - before;
         }
 
         private static decimal CurrentAverage(List<Pool> pools, decimal fallback, Func<Pool, decimal> get)

@@ -165,7 +165,8 @@ namespace MyApp.Api.Helpers
             m.Id, m.MovementDate, m.Direction == StockMovementDirection.In, m.Quantity,
             m.UnitCostExcludingTax, m.ActualUnitCostExcludingTax, m.SalesTaxRate,
             m.ValueAdjustmentExcludingTax, m.ActualValueAdjustmentExcludingTax,
-            m.SourceType.ToString(), m.SourceId);
+            m.SourceType.ToString(), m.SourceId,
+            m.LockedValueExcludingTax, m.LockedActualValueExcludingTax);
 
         /// <summary>
         /// Loads what the FIFO walk needs for <paramref name="itemTypeIds"/>

@@ -1114,6 +1114,48 @@ try
             await db.SaveChangesAsync();
         }
 
+        // 2026-12-10: Pak Trade 8424.3000. A 3 Dec adjustment in and its 7 Dec
+        // reversal (with a value correction) netted to nothing until a 10 Nov
+        // invoice was typed on 10 Dec; the walk then re-costed the reversal from
+        // a dearer GD and the stock fell 1,107,164.90 below "GDs - invoiced".
+        // Adjustments saved from now on are locked when saved; these two were
+        // saved before, so they are locked here at the value they moved when
+        // saved, and the stock relief is re-posted from that day.
+        if (!await db.AuditLogs.AnyAsync(a => a.ExceptionType == "PAK_ADJUSTMENT_VALUE_LOCK_V1"))
+        {
+            var pair = await db.StockMovements
+                .Where(m => m.CompanyId == 6 && m.ItemTypeId == 5613 && (m.Id == 1511 || m.Id == 1591)
+                    && m.SourceType == MyApp.Api.Models.StockMovementSourceType.Adjustment
+                    && m.LockedValueExcludingTax == null)
+                .OrderBy(m => m.Id).ToListAsync();
+            var note = "nothing to lock";
+            if (pair.Count == 2)
+            {
+                await using var tx = await db.Database.BeginTransactionAsync();
+                foreach (var m in pair)
+                {
+                    await MyApp.Api.Helpers.AdjustmentValueLock.LockAsSavedAsync(db, m);
+                    await db.SaveChangesAsync();   // the next one's walk reads this lock
+                }
+                var posting = scope.ServiceProvider.GetRequiredService<MyApp.Api.Services.Interfaces.IPostingService>();
+                await posting.PostInventoryPeriodsAsync(6, new DateTime(2026, 12, 3));
+                await tx.CommitAsync();
+                note = string.Join("; ", pair.Select(m => $"movement {m.Id} locked at {m.LockedValueExcludingTax:N2}"));
+            }
+            db.AuditLogs.Add(new MyApp.Api.Models.AuditLog
+            {
+                Timestamp = DateTime.UtcNow,
+                Level = "Info",
+                UserName = "system",
+                HttpMethod = "SEED",
+                RequestPath = "/migrations/pak-adjustment-value-lock",
+                StatusCode = 200,
+                ExceptionType = "PAK_ADJUSTMENT_VALUE_LOCK_V1",
+                Message = $"One-time repair: {note}; stock relief re-posted from 2026-12-03.",
+            });
+            await db.SaveChangesAsync();
+        }
+
         // Item types are NOT auto-seeded — operators curate their own catalog
         // (an FBR-off business has no use for the FBR-mapped starter categories).
         // The Demo environment still seeds them below so its demo data has stock.

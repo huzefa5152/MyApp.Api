@@ -1609,6 +1609,20 @@ GD panel and Excel export all say which GDs it took.
   quantity out or leaves held stock worth nothing
   (`utils/stockAdjustWarning.js`, `scripts/test_stock_adjust_warning.mjs`).
   Sales adjusted out before their bill existed caused the AY write-down.
+- **A hand adjustment keeps the value it moved when SAVED** (2026-12-10).
+  Operators type a month's invoices in the next month, so the pools under an
+  adjustment keep changing after it is saved. It used to be re-costed on every
+  read while the value correction saved beside it stayed put: Pak Trade
+  8424.3000, a 3 Dec adjustment and its reversal netted to zero until a 10 Nov
+  invoice typed on 10 Dec made the reversal draw a dearer GD (1,107,164.90 off).
+  `StockMovement.LockedValueExcludingTax` / `LockedActualValueExcludingTax` are
+  stamped by `Helpers/AdjustmentValueLock` right after `AdjustStock` saves (every
+  path: screen, MCP, Reconcile, split). Both walks honour them: an inward
+  adjustment brings exactly that value; an outward one takes its own quantity
+  in FIFO order and the difference goes back onto what is still held. Null =
+  walked at cost as before; adjustments saved before this are NOT backfilled
+  (maintainer's decision), except the Pak pair (`PAK_ADJUSTMENT_VALUE_LOCK_V1`,
+  Program.cs). Suites: harness case 27, `scripts/test_adjustment_value_lock.py`.
 - **A bill's stock movement carries the BILL's date**, never the day it was
   typed. 18 movements saved before the re-dating guard did not;
   `FIFO_RESTATE_BACKDATED_BACKFILL_V1` (Program.cs) re-dated them once and

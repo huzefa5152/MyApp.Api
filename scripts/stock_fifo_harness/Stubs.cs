@@ -18,6 +18,8 @@ namespace MyApp.Api.Models
         public decimal? ValueAdjustmentExcludingTax { get; set; }
         public decimal? ActualUnitCostExcludingTax { get; set; }
         public decimal? ActualValueAdjustmentExcludingTax { get; set; }
+        public decimal? LockedValueExcludingTax { get; set; }
+        public decimal? LockedActualValueExcludingTax { get; set; }
         public StockMovementSourceType SourceType { get; set; }
         public int? SourceId { get; set; }
         public DateTime MovementDate { get; set; }

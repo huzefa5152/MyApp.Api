@@ -5790,6 +5790,12 @@ namespace MyApp.Api.Migrations
                     b.Property<int>("ItemTypeId")
                         .HasColumnType("int");
 
+                    b.Property<decimal?>("LockedActualValueExcludingTax")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("LockedValueExcludingTax")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<DateTime>("MovementDate")
                         .HasColumnType("datetime2");
 

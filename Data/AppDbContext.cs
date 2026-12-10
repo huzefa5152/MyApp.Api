@@ -1651,6 +1651,10 @@ namespace MyApp.Api.Data
                 .Property(m => m.ActualUnitCostExcludingTax).HasColumnType("decimal(18,4)");
             modelBuilder.Entity<StockMovement>()
                 .Property(m => m.ActualValueAdjustmentExcludingTax).HasColumnType("decimal(18,2)");
+            modelBuilder.Entity<StockMovement>()
+                .Property(m => m.LockedValueExcludingTax).HasColumnType("decimal(18,2)");
+            modelBuilder.Entity<StockMovement>()
+                .Property(m => m.LockedActualValueExcludingTax).HasColumnType("decimal(18,2)");
 
             // ── Spreadsheet import ─────────────────────────────────────────
             // ImportProfile mirrors POFormat: the signature hash is the routing

@@ -699,6 +699,75 @@ List<string> Order(Result r, int movementId) => r.Takes[movementId].Select(t => 
         $"{rr.ShortfallValue} / {rr.Position.ValueExcludingTax}");
 }
 
+// ── 27. A hand adjustment keeps the value it had when saved (2026-12-10) ──
+// A month's invoices are typed in the next month. Pak Trade 8424.3000: three
+// GDs worth 8,159,567.50; on 3 Dec 641.2633 Pcs were adjusted in, then out
+// (a reversal) with a value correction, netting to zero; on 10 Dec a 10 Nov
+// invoice of 3,073,575 was typed. Walked by date, the invoice took the cheap
+// GDs first, the reversal was re-costed from the dear one, and the stock fell
+// 1,107,164.90 below 8,159,567.50 - 3,073,575.
+{
+    Book Pak() => new()
+    {
+        Lots = {
+        Lot("A", "GD-1092", D(2026, 8, 1), null, 1000m, 1_092_235m),
+        Lot("C", "GD-927", D(2026, 8, 11), null, 2270m, 2_103_653.50m),
+        Lot("B", "GD-3309", D(2026, 8, 15), null, 1500m, 4_963_679m) }
+    };
+    const decimal openQ = 4770m, openV = 8_159_567.50m, adjQ = 641.2633m;
+    Movement Adj(int id, bool isIn, decimal? unit, decimal? locked)
+        => new(id, D(2026, 12, 3), isIn, adjQ, unit, null, null, null, null, "Adjustment", null, locked);
+    var invoice = Out(9, D(2026, 11, 10), 2789m);
+
+    // What each adjustment moved on the day it was saved (no invoice yet):
+    // the value the screen stamps on it.
+    // The correction is what "set" mode derives: back to the opening value.
+    var pair = GdFifoValuation.Compute(openQ, openV, 0, 18, Pak(),
+        new[] { Adj(5, true, 888.5261m, null), Adj(7, false, null, null) });
+    var fix = openV - pair.Position.ValueExcludingTax;
+    var saveDay = new List<StockValuation.Step>();
+    GdFifoValuation.Compute(openQ, openV, 0, 18, Pak(),
+        new[] { Adj(5, true, 888.5261m, null), Adj(7, false, null, null), Reval(8, D(2026, 12, 3), fix) }, saveDay);
+    var lockIn = Math.Round(saveDay.Single(s => s.MovementId == 5).Amount, 2);
+    var lockOut = Math.Round(saveDay.Single(s => s.MovementId == 7).Amount, 2);
+    Check("pak: on the day they were saved the pair and its correction net to nothing",
+        saveDay.Last().RunningValue == openV, $"{saveDay.Last().RunningValue}");
+
+    GdFifoValuation.Result RunPak(decimal? lin, decimal? lout, List<StockValuation.Step>? trace = null)
+    {
+        var b = Pak(); b.SaleValues[9] = 3_073_575m;
+        return GdFifoValuation.Compute(openQ, openV, 0, 18, b, new[] {
+            Adj(5, true, 888.5261m, lin), Adj(7, false, null, lout),
+            Reval(8, D(2026, 12, 3), fix), invoice }, trace);
+    }
+    var unlocked = RunPak(null, null);
+    Check("pak: unlocked, the late invoice re-costs the reversal (the reported 3,978,827.60)",
+        Near(unlocked.Position.ValueExcludingTax, 3_978_827.60m, 1m), $"{unlocked.Position.ValueExcludingTax}");
+
+    var steps = new List<StockValuation.Step>();
+    var locked = RunPak(lockIn, lockOut, steps);
+    Check("pak: locked, stock = GDs - the invoice amount (Taha's 5,085,992.50)",
+        locked.Position.ValueExcludingTax == openV - 3_073_575m, $"{locked.Position.ValueExcludingTax}");
+    Check("pak: the invoice takes out exactly its amount", steps.Single(s => s.MovementId == 9).Amount == 3_073_575m);
+    Check("pak: each adjustment moves what it moved when saved",
+        steps.Single(s => s.MovementId == 5).Amount == lockIn && steps.Single(s => s.MovementId == 7).Amount == lockOut,
+        $"{lockIn} / {lockOut}");
+    Check("pak: quantities are the movements' own", Near(locked.Position.Quantity, unlocked.Position.Quantity, 0.0001m),
+        $"{locked.Position.Quantity}");
+
+    // Weighted average: a purchase dated before an adjustment but typed after
+    // it changes the average; the adjustment still moves its saved value.
+    var wa = new List<StockMovement> {
+        new() { Id = 1, MovementDate = D(2026, 12, 3), Direction = StockMovementDirection.Out, Quantity = 2m,
+                SourceType = StockMovementSourceType.Adjustment, LockedValueExcludingTax = 200m },
+        new() { Id = 2, MovementDate = D(2026, 11, 1), Direction = StockMovementDirection.In, Quantity = 10m,
+                UnitCostExcludingTax = 300m, SourceType = StockMovementSourceType.PurchaseBill } };
+    var waP = StockValuation.Compute(10m, 1000m, 0m, 18m, wa);
+    Check("average: a locked adjustment moves its saved value", waP.ValueExcludingTax == 3800m, $"{waP.ValueExcludingTax}");
+    wa[0].LockedValueExcludingTax = null;
+    Check("average: an unlocked one is re-costed as before", StockValuation.Compute(10m, 1000m, 0m, 18m, wa).ValueExcludingTax == 3600m);
+}
+
 // ── A sheet valued unlike the GD on record (AY, Oct 2026) ────────────
 // A draft sheet valued a GD's lines far below what the GD was recorded at;
 // reconciling to it wrote the GD down.

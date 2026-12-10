@@ -143,6 +143,21 @@ namespace MyApp.Api.Models
         /// </summary>
         public decimal? ActualValueAdjustmentExcludingTax { get; set; }
 
+        /// <summary>
+        /// The value (excluding tax) a hand <see cref="StockMovementSourceType.Adjustment"/>
+        /// moved when it was SAVED, and keeps moving whatever is entered later
+        /// (2026-12-10). Without it the walk re-costs the adjustment on every
+        /// read, so a back-dated invoice typed afterwards changed what an
+        /// earlier adjustment took out while the value correction saved with it
+        /// stayed put (Pak Trade 8424.3000: a reversal worth 700,410 became
+        /// 1,807,575). The quantity is still the movement's own. Null = walked
+        /// at cost as before; every adjustment saved before this has null.
+        /// </summary>
+        public decimal? LockedValueExcludingTax { get; set; }
+
+        /// <summary>Actual-cost mirror of <see cref="LockedValueExcludingTax"/>.</summary>
+        public decimal? LockedActualValueExcludingTax { get; set; }
+
         public StockMovementSourceType SourceType { get; set; }
 
         /// <summary>

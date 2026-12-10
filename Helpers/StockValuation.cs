@@ -191,7 +191,23 @@ namespace MyApp.Api.Helpers
                 var actualUnitCost = m.ActualUnitCostExcludingTax ?? averageActualCost;
                 var actualAmount = Round(m.Quantity * actualUnitCost);
 
-                if (m.Direction == StockMovementDirection.In)
+                // A hand adjustment moves the value it moved when saved, not
+                // the average standing when it is read: invoices for a month
+                // are typed in the next, and would otherwise re-cost it.
+                // Outward it can never take more than is held.
+                var isIn = m.Direction == StockMovementDirection.In;
+                if (m.LockedValueExcludingTax is decimal lv)
+                {
+                    amount = isIn ? lv : Math.Min(lv, Round(value));
+                    unitCost = amount / m.Quantity;
+                }
+                if (m.LockedActualValueExcludingTax is decimal la)
+                {
+                    actualAmount = isIn ? la : Math.Min(la, Round(actualValue));
+                    actualUnitCost = actualAmount / m.Quantity;
+                }
+
+                if (isIn)
                 {
                     qty += m.Quantity;
                     value += amount;
