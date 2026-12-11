@@ -52,7 +52,10 @@ const num = (v) => {
 const blank = (v) => String(v ?? "").trim().length === 0;
 
 /** Helpers/ExcelImport/GdCostingMapping.CleanHsCode: digits and dots only. */
-export const cleanHsCode = (raw) => String(raw ?? "").replace(/[^0-9.]/g, "").replace(/^\.+|\.+$/g, "");
+export const cleanHsCode = (raw) =>
+  String(raw ?? "")
+    .replace(/[^0-9.]/g, "")
+    .replace(/^\.+|\.+$/g, "");
 
 /** "YYYY-MM-DD" of a date string the form or the server holds. */
 export const isoDay = (v) => (v ? String(v).slice(0, 10) : "");
@@ -80,14 +83,16 @@ export function lineProblems(line, todayIso = todayUtcIso()) {
 
   const day = isoDay(m.gdDate);
   if (!day) add(FIELDS.gdDate, "Enter the GD date.");
-  else if (day < EARLIEST_GD_DATE) add(FIELDS.gdDate, "The GD date is before 2000. Check the year.");
+  else if (day < EARLIEST_GD_DATE)
+    add(FIELDS.gdDate, "The GD date is before 2000. Check the year.");
   else if (day > tomorrowOf(todayIso)) add(FIELDS.gdDate, "The GD date is in the future.");
 
   if (blank(m.description)) add(FIELDS.description, "Enter what the goods are (the item name).");
   if (cleanHsCode(m.hsCode).length === 0) add(FIELDS.hsCode, "Enter the HS code.");
   if (!(num(m.quantity) > 0)) add(FIELDS.quantity, "Enter a quantity above zero.");
   if (blank(m.unit)) add(FIELDS.unit, "Enter the unit (Pcs, Kg, ...).");
-  if (!(num(m.assessedValue) > 0)) add(FIELDS.assessedValue, "Enter the assessed value from the GD.");
+  if (!(num(m.assessedValue) > 0))
+    add(FIELDS.assessedValue, "Enter the assessed value from the GD.");
 
   if ([m.customsDuty, m.acd, m.regulatoryDuty, m.others, m.addOnProfit].some((v) => num(v) < 0))
     add(FIELDS.amounts, "Duties, other charges and add-on profit cannot be negative.");
@@ -113,34 +118,57 @@ const round2 = (v) => Math.round((v + Number.EPSILON) * 100) / 100;
  * Helpers/ImportCostingCalculator.cs, which is the one that counts.
  */
 export function computeCosting(m) {
-  const n = (v) => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
+  const n = (v) => {
+    const x = Number(v);
+    return Number.isFinite(x) ? x : 0;
+  };
   const cost = round2(n(m.assessedValue) + n(m.customsDuty) + n(m.acd) + n(m.regulatoryDuty));
   const st = Math.max(0, n(m.salesTaxRate));
   const ast = Math.max(0, n(m.astRate));
   const it = Math.max(0, n(m.incomeTaxRate));
-  const salesTax = round2(cost * st / 100);
-  const astAmount = round2(cost * ast / 100);
+  const salesTax = round2((cost * st) / 100);
+  const astAmount = round2((cost * ast) / 100);
   const subtotal = round2(cost + salesTax + astAmount + n(m.others));
-  const incomeTax = round2(subtotal * it / 100);
+  const incomeTax = round2((subtotal * it) / 100);
   const inputTax = round2(salesTax + astAmount);
-  const sellingValue = st > 0
-    ? round2((inputTax * 100 / st) + round2(n(m.addOnProfit)))
-    : round2(cost + round2(n(m.addOnProfit)));
+  const sellingValue =
+    st > 0
+      ? round2((inputTax * 100) / st + round2(n(m.addOnProfit)))
+      : round2(cost + round2(n(m.addOnProfit)));
   return { cost, salesTax, ast: astAmount, subtotal, incomeTax, inputTax, sellingValue };
 }
 
 /** A fresh line in the editor. The 18/3/6 rates are what every real GD costing sheet uses. */
 export const blankLine = () => ({
-  gdNumber: "", gdDate: "", claimMonth: "", description: "", hsCode: "", quantity: "", unit: "",
-  assessedValue: "", customsDuty: "0", acd: "0", regulatoryDuty: "0", others: "0",
-  salesTaxRate: "18", astRate: "3", incomeTaxRate: "6", addOnProfit: "0", sellingValue: "",
+  gdNumber: "",
+  gdDate: "",
+  claimMonth: "",
+  description: "",
+  hsCode: "",
+  quantity: "",
+  unit: "",
+  assessedValue: "",
+  customsDuty: "0",
+  acd: "0",
+  regulatoryDuty: "0",
+  others: "0",
+  salesTaxRate: "18",
+  astRate: "3",
+  incomeTaxRate: "6",
+  addOnProfit: "0",
+  sellingValue: "",
 });
 
 /** The next typed line: the GD, its date, the unit and the rates carry over -- retyping them 26 times is how a sheet gets typed wrong. */
 export const nextLineFrom = (m) => ({
   ...blankLine(),
-  gdNumber: m.gdNumber, gdDate: m.gdDate, claimMonth: m.claimMonth, unit: m.unit,
-  salesTaxRate: m.salesTaxRate, astRate: m.astRate, incomeTaxRate: m.incomeTaxRate,
+  gdNumber: m.gdNumber,
+  gdDate: m.gdDate,
+  claimMonth: m.claimMonth,
+  unit: m.unit,
+  salesTaxRate: m.salesTaxRate,
+  astRate: m.astRate,
+  incomeTaxRate: m.incomeTaxRate,
 });
 
 /** A preview line, back in the editor's shape (strings), for Fix. */
@@ -148,12 +176,22 @@ export function editorLineFrom(l) {
   const s = (v) => (v == null ? "" : String(v));
   return {
     sourceRow: l.sourceRow,
-    gdNumber: s(l.gdNumber), gdDate: isoDay(l.gdDate), claimMonth: s(l.claimMonth).slice(0, 7),
+    gdNumber: s(l.gdNumber),
+    gdDate: isoDay(l.gdDate),
+    claimMonth: s(l.claimMonth).slice(0, 7),
     description: s(l.description),
-    hsCode: s(l.hsCode), quantity: s(l.quantity), unit: s(l.unit),
-    assessedValue: s(l.assessedValue), customsDuty: s(l.customsDuty), acd: s(l.acd),
-    regulatoryDuty: s(l.regulatoryDuty), others: s(l.others), salesTaxRate: s(l.salesTaxRate),
-    astRate: s(l.astRate), incomeTaxRate: s(l.incomeTaxRate), addOnProfit: s(l.addOnProfit),
+    hsCode: s(l.hsCode),
+    quantity: s(l.quantity),
+    unit: s(l.unit),
+    assessedValue: s(l.assessedValue),
+    customsDuty: s(l.customsDuty),
+    acd: s(l.acd),
+    regulatoryDuty: s(l.regulatoryDuty),
+    others: s(l.others),
+    salesTaxRate: s(l.salesTaxRate),
+    astRate: s(l.astRate),
+    incomeTaxRate: s(l.incomeTaxRate),
+    addOnProfit: s(l.addOnProfit),
     sellingValue: s(l.sheetSellingValue),
   };
 }
@@ -164,7 +202,10 @@ export function editorLineFrom(l) {
  * leaveOut, chosenOpeningStockBalanceId.
  */
 export function toLinePayload(m, extra = {}) {
-  const n = (v) => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
+  const n = (v) => {
+    const x = Number(v);
+    return Number.isFinite(x) ? x : 0;
+  };
   return {
     sourceRow: extra.sourceRow ?? m.sourceRow ?? null,
     leaveOut: extra.leaveOut ?? null,
@@ -209,9 +250,13 @@ export const effectiveLeaveOut = (line, mode, choices = {}) =>
   choices[line.sourceRow] ?? defaultLeaveOut(line, mode);
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-export const qtyText = (n) => (Number(n) || 0).toLocaleString(undefined, { maximumFractionDigits: 3 });
+export const qtyText = (n) =>
+  (Number(n) || 0).toLocaleString(undefined, { maximumFractionDigits: 3 });
 export const moneyText = (n) =>
-  (Number(n) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  (Number(n) || 0).toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 
 /**
  * What will happen to stock for one reviewed line, in the operator's words.
@@ -227,7 +272,12 @@ export function lineOutcome(l, mode) {
   const unit = l.unit ? ` ${l.unit}` : "";
   const blocking = !l.leaveOut && problems.length > 0;
   if (l.leaveOut)
-    return { kind: "left-out", title: "Left out", detail: "Its goods will not come into stock.", blocking: false };
+    return {
+      kind: "left-out",
+      title: "Left out",
+      detail: "Its goods will not come into stock.",
+      blocking: false,
+    };
   if (l.disposition === "ambiguous" && l.nameMismatch) {
     const held = (l.candidates || [])[0]?.itemTypeName || "an item";
     return {
@@ -267,10 +317,25 @@ export function lineOutcome(l, mode) {
   const name = l.newItemName || l.description || "a new item";
   const kept = l.newItemUnit ? `kept in ${l.newItemUnit}` : "no unit yet";
   if (l.newItemResolution === "reuse")
-    return { kind: "new", title: `First stock of ${name}`, detail: `An item already in the catalog under ${l.hsCode}, ${kept}.`, blocking };
+    return {
+      kind: "new",
+      title: `First stock of ${name}`,
+      detail: `An item already in the catalog under ${l.hsCode}, ${kept}.`,
+      blocking,
+    };
   if (l.newItemResolution === "adopt")
-    return { kind: "new", title: `Adopts the tariff item ${name}`, detail: `HS code ${l.hsCode}, ${kept}.`, blocking };
-  return { kind: "new", title: `New item: ${name}`, detail: `HS code ${l.hsCode || "—"}, ${kept}. Created with its opening stock.`, blocking };
+    return {
+      kind: "new",
+      title: `Adopts the tariff item ${name}`,
+      detail: `HS code ${l.hsCode}, ${kept}.`,
+      blocking,
+    };
+  return {
+    kind: "new",
+    title: `New item: ${name}`,
+    detail: `HS code ${l.hsCode || "—"}, ${kept}. Created with its opening stock.`,
+    blocking,
+  };
 }
 
 /**
@@ -284,27 +349,53 @@ export function entryChecklist({ companyId, preview, stale = false } = {}) {
     return items;
   }
   if (!preview) {
-    items.push({ key: "gd", label: "Upload the costing sheet or type the GD, then press Check", target: COSTING_ANCHORS.gd });
+    items.push({
+      key: "gd",
+      label: "Upload the costing sheet or type the GD, then press Check",
+      target: COSTING_ANCHORS.gd,
+    });
     return items;
   }
   if (stale) {
-    items.push({ key: "stale", label: "Lines changed: press Check again", target: COSTING_ANCHORS.gd });
+    items.push({
+      key: "stale",
+      label: "Lines changed: press Check again",
+      target: COSTING_ANCHORS.gd,
+    });
     return items;
   }
   (preview.blockingErrors || []).forEach((e, i) =>
-    items.push({ key: `blocking-${i}`, label: e, target: COSTING_ANCHORS.review }));
+    items.push({ key: `blocking-${i}`, label: e, target: COSTING_ANCHORS.review }),
+  );
   const lines = preview.lines || [];
   for (const l of lines) {
     if (l.leaveOut) continue;
     const first = (l.problems || [])[0];
-    if (first) items.push({ key: `line-${l.sourceRow}`, label: `Row ${l.sourceRow}: ${first.message}`, target: lineAnchor(l.sourceRow) });
+    if (first)
+      items.push({
+        key: `line-${l.sourceRow}`,
+        label: `Row ${l.sourceRow}: ${first.message}`,
+        target: lineAnchor(l.sourceRow),
+      });
     else if (l.disposition === "ambiguous")
-      items.push({ key: `line-${l.sourceRow}`, label: `Row ${l.sourceRow}: choose the item, or leave the line out`, target: lineAnchor(l.sourceRow) });
+      items.push({
+        key: `line-${l.sourceRow}`,
+        label: `Row ${l.sourceRow}: choose the item, or leave the line out`,
+        target: lineAnchor(l.sourceRow),
+      });
     else if (needsNewStockConfirm(l))
-      items.push({ key: `line-${l.sourceRow}`, label: `Row ${l.sourceRow}: not on your books — confirm it as new stock, or leave it out`, target: lineAnchor(l.sourceRow) });
+      items.push({
+        key: `line-${l.sourceRow}`,
+        label: `Row ${l.sourceRow}: not on your books — confirm it as new stock, or leave it out`,
+        target: lineAnchor(l.sourceRow),
+      });
   }
   if (lines.length > 0 && lines.every((l) => l.leaveOut))
-    items.push({ key: "all-out", label: "Every line is left out: include at least one", target: COSTING_ANCHORS.review });
+    items.push({
+      key: "all-out",
+      label: "Every line is left out: include at least one",
+      target: COSTING_ANCHORS.review,
+    });
   return items;
 }
 
@@ -337,27 +428,46 @@ export function bulkActions(preview) {
 /** The figures the "Bring it in" step states, from the reviewed lines. */
 export function commitSummary(preview, mode) {
   const lines = preview?.lines || [];
-  const kept = lines.filter((l) => !l.leaveOut && l.disposition !== "ambiguous"
-    && !(l.disposition === "stock-posted" && !l.confirmNewStock));
+  const kept = lines.filter(
+    (l) =>
+      !l.leaveOut &&
+      l.disposition !== "ambiguous" &&
+      !(l.disposition === "stock-posted" && !l.confirmNewStock),
+  );
   const matched = kept.filter((l) => l.disposition === "cost-only");
   const fresh = kept.filter((l) => l.disposition === "stock-posted");
-  const key = (l) => `${cleanHsCode(l.hsCode)}|${String(l.description || "").trim().toUpperCase()}`;
+  const key = (l) =>
+    `${cleanHsCode(l.hsCode)}|${String(l.description || "")
+      .trim()
+      .toUpperCase()}`;
   return {
     mode,
     lineCount: kept.length,
     itemsTouched: new Set(matched.map((l) => l.itemTypeId)).size,
-    unitsAdded: mode === MODE_NEW_ARRIVALS ? matched.reduce((a, l) => a + (Number(l.quantity) || 0), 0) : 0,
+    unitsAdded:
+      mode === MODE_NEW_ARRIVALS ? matched.reduce((a, l) => a + (Number(l.quantity) || 0), 0) : 0,
     newItems: new Set(fresh.map(key)).size,
     newUnits: fresh.reduce((a, l) => a + (Number(l.quantity) || 0), 0),
-    newSelling: round2(fresh.reduce((a, l) => a + (Number(l.sheetSellingValue ?? l.sellingValue) || 0), 0)),
+    newSelling: round2(
+      fresh.reduce((a, l) => a + (Number(l.sheetSellingValue ?? l.sellingValue) || 0), 0),
+    ),
     // One name per new item, by the same key newItems counts with.
-    newNames: [...fresh.reduce((m, l) => (m.has(key(l)) ? m
-      : m.set(key(l), String(l.newItemName || l.description || "").trim())), new Map()).values()],
+    newNames: [
+      ...fresh
+        .reduce(
+          (m, l) =>
+            m.has(key(l)) ? m : m.set(key(l), String(l.newItemName || l.description || "").trim()),
+          new Map(),
+        )
+        .values(),
+    ],
     unconfirmed: lines.filter(needsNewStockConfirm).length,
     leftOut: lines.filter((l) => l.leaveOut).length,
     undecided: lines.filter((l) => !l.leaveOut && l.disposition === "ambiguous").length,
     totalCost: round2(kept.reduce((a, l) => a + (Number(l.cost) || 0), 0)),
-    totalSelling: round2(kept.reduce((a, l) => a + (Number(l.sheetSellingValue ?? l.sellingValue) || 0), 0)),
+    totalSelling: round2(
+      kept.reduce((a, l) => a + (Number(l.sheetSellingValue ?? l.sellingValue) || 0), 0),
+    ),
   };
 }
 
@@ -366,17 +476,27 @@ export function summarySentences(s) {
   const out = [];
   const one = (n) => n === 1;
   if (s.itemsTouched > 0)
-    out.push(s.mode === MODE_NEW_ARRIVALS
-      ? `${plural(s.itemsTouched, "item")} on the books ${one(s.itemsTouched) ? "gets" : "get"} more stock: ${qtyText(s.unitsAdded)} units in all.`
-      : `${plural(s.itemsTouched, "item")} ${one(s.itemsTouched) ? "gets its" : "get their"} actual cost set. Quantities stay as they are.`);
+    out.push(
+      s.mode === MODE_NEW_ARRIVALS
+        ? `${plural(s.itemsTouched, "item")} on the books ${one(s.itemsTouched) ? "gets" : "get"} more stock: ${qtyText(s.unitsAdded)} units in all.`
+        : `${plural(s.itemsTouched, "item")} ${one(s.itemsTouched) ? "gets its" : "get their"} actual cost set. Quantities stay as they are.`,
+    );
   if (s.newItems > 0)
-    out.push(`${plural(s.newItems, "new item")} created with ${qtyText(s.newUnits)} units of opening stock.`);
+    out.push(
+      `${plural(s.newItems, "new item")} created with ${qtyText(s.newUnits)} units of opening stock.`,
+    );
   if (s.leftOut > 0)
-    out.push(`${plural(s.leftOut, "line")} left out: ${one(s.leftOut) ? "its" : "their"} goods will NOT come into stock.`);
+    out.push(
+      `${plural(s.leftOut, "line")} left out: ${one(s.leftOut) ? "its" : "their"} goods will NOT come into stock.`,
+    );
   if (s.undecided > 0)
-    out.push(`${plural(s.undecided, "line")} still ${one(s.undecided) ? "needs" : "need"} an item chosen.`);
+    out.push(
+      `${plural(s.undecided, "line")} still ${one(s.undecided) ? "needs" : "need"} an item chosen.`,
+    );
   if (s.unconfirmed > 0)
-    out.push(`${plural(s.unconfirmed, "line")} not on your books still ${one(s.unconfirmed) ? "needs" : "need"} confirming as new stock, or leaving out.`);
+    out.push(
+      `${plural(s.unconfirmed, "line")} not on your books still ${one(s.unconfirmed) ? "needs" : "need"} confirming as new stock, or leaving out.`,
+    );
   return out;
 }
 
