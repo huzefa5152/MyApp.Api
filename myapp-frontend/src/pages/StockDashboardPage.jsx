@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, Fragment } from "react";
 import LateGdMatchPanel from "../Components/stock/LateGdMatchPanel";
+import MonthWatchPanel from "../Components/stock/MonthWatchPanel";
 import { Link } from "react-router-dom";
 import {
   MdInventory,
@@ -1161,6 +1162,8 @@ export default function StockDashboardPage() {
         <>
           {/* GDs dated before the last stock-sheet match: one-step fix. */}
           {selectedCompany && <LateGdMatchPanel companyId={selectedCompany.id} onDone={fetchAll} />}
+          {/* What will make a month differ from the consultant's stock sheet. */}
+          {selectedCompany && <MonthWatchPanel companyId={selectedCompany.id} />}
           {selectedCompany && !selectedCompany.inventoryTrackingEnabled && (
             <div className="stk-banner" role="status">
               ⚠ Inventory tracking is OFF for this company. Stock IN / OUT movements are not being

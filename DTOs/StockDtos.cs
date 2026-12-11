@@ -540,6 +540,78 @@
         public decimal? SalesTaxRate { get; set; }
     }
 
+    /// <summary>
+    /// Month watch (2026-12-11): what in a month will make the books differ from
+    /// the consultant's stock sheet, found as it happens rather than at month
+    /// end. Each list is one known cause of a past mismatch.
+    /// </summary>
+    public class StockMonthWatchDto
+    {
+        public DateTime MonthStart { get; set; }
+        public DateTime MonthEnd { get; set; }
+        /// <summary>The latest stock-sheet match dated on or before the month's
+        /// end; null when the company has never matched one.</summary>
+        public StockMonthWatchMatchDto? LastMatch { get; set; }
+        /// <summary>Dated on or before the last match, typed after it: each one
+        /// moves a month that was equal to the sheet.</summary>
+        public List<StockMonthWatchEntryDto> EnteredAfterMatch { get; set; } = new();
+        public List<StockMonthWatchEntryDto> HandAdjustments { get; set; } = new();
+        public List<StockMonthWatchLineDto> WrongItemLines { get; set; } = new();
+        public List<StockBillCostCheckRowDto> CostGapLines { get; set; } = new();
+        public List<StockMonthWatchItemDto> BelowZero { get; set; } = new();
+        /// <summary>Sum of every list above; 0 means nothing known can make this
+        /// month differ from a sheet built the same way.</summary>
+        public int IssueCount { get; set; }
+        public List<string> Notes { get; set; } = new();
+    }
+
+    public class StockMonthWatchMatchDto
+    {
+        public DateTime Date { get; set; }
+        public DateTime EnteredAt { get; set; }
+        public string? SourceFile { get; set; }
+    }
+
+    public class StockMonthWatchEntryDto
+    {
+        public int MovementId { get; set; }
+        public DateTime MovementDate { get; set; }
+        public DateTime EnteredAt { get; set; }
+        /// <summary>Invoice, GD arrival, Adjustment, Value correction, ...</summary>
+        public string Kind { get; set; } = "";
+        /// <summary>Invoice number or GD number, when there is one.</summary>
+        public string? Reference { get; set; }
+        public int ItemTypeId { get; set; }
+        public string ItemTypeName { get; set; } = "";
+        /// <summary>Signed: in positive, out negative.</summary>
+        public decimal Quantity { get; set; }
+        public decimal ValueChangeExcludingTax { get; set; }
+        public string? Notes { get; set; }
+    }
+
+    public class StockMonthWatchLineDto
+    {
+        public int InvoiceId { get; set; }
+        public int InvoiceNumber { get; set; }
+        public DateTime Date { get; set; }
+        public string Description { get; set; } = "";
+        public decimal Amount { get; set; }
+        public int ItemTypeId { get; set; }
+        public string ItemTypeName { get; set; } = "";
+        public int BetterItemTypeId { get; set; }
+        public string BetterItemTypeName { get; set; } = "";
+        public string? BetterHsCode { get; set; }
+    }
+
+    public class StockMonthWatchItemDto
+    {
+        public int ItemTypeId { get; set; }
+        public string ItemTypeName { get; set; } = "";
+        public string? HsCode { get; set; }
+        public decimal Quantity { get; set; }
+        public decimal ValueExcludingTax { get; set; }
+    }
+
     /// <summary>Invoice amounts beside the stock cost they took out, for a period.</summary>
     public class StockBillCostCheckDto
     {

@@ -98,7 +98,7 @@ listed = set(tools(T))
 
 # ── phase 1 ──────────────────────────────────────────────────────────
 print("\n== Phase 1: edits, allocation, withholding tax, stock, single reads ==")
-phase1 = {"get_stock_values", "get_stock_movements", "get_stock_gd_details", "get_stock_tie_out", "check_bill_stock_cost", "prepare_stock_adjustment",
+phase1 = {"get_stock_values", "get_stock_movements", "get_stock_gd_details", "get_stock_tie_out", "check_bill_stock_cost", "check_month_watch", "prepare_stock_adjustment",
           "search_withholding_receipts", "get_withholding_receipt", "prepare_withholding_receipt", "prepare_receipt_allocation",
           "get_receipt", "get_payment", "get_goods_receipt", "get_journal_entry"}
 check("every phase 1 tool is listed for an administrator with MCP write", phase1 <= listed, sorted(phase1 - listed))
@@ -223,6 +223,9 @@ check("get_stock_gd_details answers", read(T, "get_stock_gd_details", {"companyI
 r, text = call(T, "check_bill_stock_cost", {"companyId": A, "dateFrom": "2020-01-01", "minGap": "0"})
 check("check_bill_stock_cost answers with totals", not r and "stockCostOut" in text and "billedExcludingTax" in text, text)
 refused(T, "check_bill_stock_cost with the period backwards", "check_bill_stock_cost", {"companyId": A, "dateFrom": "2026-02-01", "dateTo": "2026-01-01"})
+r, text = call(T, "check_month_watch", {"companyId": A, "month": "2026-10"})
+check("check_month_watch answers with every list", not r and all(k in text for k in ("enteredAfterMatch", "handAdjustments", "wrongItemLines", "costGapLines", "belowZero", "issueCount")), text)
+refused(T, "check_month_watch with a malformed month", "check_month_watch", {"companyId": A, "month": "October"})
 r, text = call(T, "get_stock_tie_out", {"companyId": A})
 check("get_stock_tie_out answers", not r and "stockValue" in text, text)
 before = val(f"SELECT COUNT(*) FROM StockMovements WHERE CompanyId = {A} AND ItemTypeId = {bolt_a} AND SourceType = 3")
@@ -231,7 +234,7 @@ check("an adjustment movement was written", int(val(f"SELECT COUNT(*) FROM Stock
 refused(T, "adjust B's item", "prepare_stock_adjustment", {"companyId": A, "itemTypeId": bolt_b, "mode": "delta", "delta": "-1"})
 
 # whole-company cross checks: every phase 1 read against company B itself
-for tool, args in [("get_stock_values", {}), ("get_stock_movements", {}), ("get_stock_tie_out", {}), ("check_bill_stock_cost", {}), ("search_withholding_receipts", {}),
+for tool, args in [("get_stock_values", {}), ("get_stock_movements", {}), ("get_stock_tie_out", {}), ("check_bill_stock_cost", {}), ("check_month_watch", {}), ("search_withholding_receipts", {}),
                    ("get_stock_gd_details", {"itemTypeId": bolt_b})]:
     refused(T, f"{tool} for company B", tool, {"companyId": B, **args})
 

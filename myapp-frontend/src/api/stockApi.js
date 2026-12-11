@@ -49,6 +49,9 @@ export const exportAnnexH1 = (companyId, month) =>
     params: { month },
     responseType: "blob",
   });
+// Month watch: what in a month will make the books differ from the stock sheet.
+export const getMonthWatch = (companyId, month) =>
+  http.get(`/stock/company/${companyId}/month-watch`, { params: { month }, timeout: 300000 });
 // Reconcile to my stock sheet (FIFO companies). Plan writes nothing; Apply does
 // the planned quantity corrections and GD restatement in one transaction.
 export const planStockReconcile = (companyId, body) =>

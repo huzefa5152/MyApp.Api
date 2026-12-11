@@ -223,6 +223,169 @@ namespace MyApp.Api.Controllers
             return Ok(result);
         }
 
+        /// <summary>
+        /// Month watch (2026-12-11): what in a month will make the books differ
+        /// from the consultant's stock sheet, found as it happens. Each list is a
+        /// cause of a real mismatch (AY, Oct 2026): entries dated in a matched
+        /// month but typed after the match, hand adjustments, invoice lines whose
+        /// goods read like another item, invoice lines whose stock cost is far
+        /// from their amount, and items below zero. Read-only; the sheet itself is
+        /// compared on Reconcile to stock sheet. MCP `check_month_watch`.
+        /// </summary>
+        [HttpGet("company/{companyId}/month-watch")]
+        [HasPermission("stock.dashboard.view")]
+        [AuthorizeCompany]
+        public async Task<ActionResult<StockMonthWatchDto>> GetMonthWatch(int companyId, [FromQuery] string? month = null)
+        {
+            var today = PakistanClock.Today;
+            DateTime start;
+            if (string.IsNullOrWhiteSpace(month)) start = new DateTime(today.Year, today.Month, 1);
+            else if (!DateTime.TryParseExact(month, "yyyy-MM", System.Globalization.CultureInfo.InvariantCulture,
+                         System.Globalization.DateTimeStyles.None, out start))
+                return BadRequest(new { message = "Month must be yyyy-MM." });
+            var end = start.AddMonths(1).AddDays(-1);
+            var result = new StockMonthWatchDto { MonthStart = start, MonthEnd = end };
+            var names = await _context.ItemTypes.AsNoTracking()
+                .Where(i => _context.StockMovements.Any(m => m.CompanyId == companyId && m.ItemTypeId == i.Id)
+                         || _context.OpeningStockBalances.Any(o => o.CompanyId == companyId && o.ItemTypeId == i.Id))
+                .Select(i => new { i.Id, i.Name, i.HSCode }).ToListAsync();
+            var own = await CompanyItemNames.ForCompanyAsync(_context, companyId, names.Select(n => n.Id));
+            string Name(int id) => names.FirstOrDefault(n => n.Id == id) is { } n ? CompanyItemNames.Pick(own, id, n.Name) : $"item #{id}";
+
+            // 1. The latest stock-sheet match on or before the month's end, and
+            //    what was typed after it but dated on or before it.
+            var match = await _context.StockRestatementLines.AsNoTracking()
+                .Where(l => l.CompanyId == companyId && l.SourceFile != null && l.StockMovement.MovementDate <= end)
+                .Select(l => new { l.StockMovementId, l.StockMovement.MovementDate, l.StockMovement.CreatedAt, l.SourceFile })
+                .OrderByDescending(x => x.MovementDate).ThenByDescending(x => x.StockMovementId).FirstOrDefaultAsync();
+            var restatementIds = _context.StockRestatementLines.Where(l => l.CompanyId == companyId).Select(l => l.StockMovementId);
+            if (match != null)
+            {
+                result.LastMatch = new StockMonthWatchMatchDto { Date = match.MovementDate, EnteredAt = match.CreatedAt, SourceFile = match.SourceFile };
+                var lastOnDate = await _context.StockMovements.AsNoTracking()
+                    .Where(m => m.CompanyId == companyId && m.MovementDate == match.MovementDate && restatementIds.Contains(m.Id))
+                    .MaxAsync(m => m.Id);
+                var late = await _context.StockMovements.AsNoTracking()
+                    .Where(m => m.CompanyId == companyId && m.Id > lastOnDate && m.MovementDate <= match.MovementDate
+                             && !restatementIds.Contains(m.Id)
+                             && (m.Quantity != 0m || (m.ValueAdjustmentExcludingTax ?? 0m) != 0m))
+                    .OrderBy(m => m.MovementDate).ThenBy(m => m.Id).Take(500).ToListAsync();
+                result.EnteredAfterMatch = await EntriesAsync(companyId, late, Name);
+            }
+
+            // 2. Hand adjustments dated in the month.
+            var hand = await _context.StockMovements.AsNoTracking()
+                .Where(m => m.CompanyId == companyId && m.MovementDate >= start && m.MovementDate <= end
+                         && (m.SourceType == StockMovementSourceType.Adjustment
+                             || (m.SourceType == StockMovementSourceType.Revaluation && !restatementIds.Contains(m.Id))))
+                .OrderBy(m => m.MovementDate).ThenBy(m => m.Id).Take(500).ToListAsync();
+            result.HandAdjustments = await EntriesAsync(companyId, hand, Name);
+
+            // 3. Invoice lines whose description reads like another of the
+            //    company's items (ProductNameMatch, the rule the invoice form warns with).
+            var lines = await _context.InvoiceItems.AsNoTracking()
+                .Where(i => i.Invoice.CompanyId == companyId && i.ItemTypeId != null
+                         && i.Invoice.Date >= start && i.Invoice.Date <= end
+                         && !i.Invoice.IsCancelled && !i.Invoice.IsDemo && i.Invoice.FbrCancelledAt == null
+                         && i.Description != null && i.Description != "")
+                .Where(i => !(i.Invoice.ExternalRef ?? "").StartsWith(ClientOpeningBalance.Prefix))
+                .Select(i => new { i.InvoiceId, i.Invoice.InvoiceNumber, i.Invoice.Date, i.Description, i.LineTotal, ItemTypeId = i.ItemTypeId!.Value })
+                .ToListAsync();
+            if (lines.Count > 0)
+            {
+                var (byItem, items) = await ItemGoods.LoadAsync(_context, companyId, lines.Select(l => l.ItemTypeId));
+                foreach (var l in lines.OrderBy(l => l.Date).ThenBy(l => l.InvoiceNumber))
+                {
+                    var (fits, better, _) = ProductNameMatch.BestItem(l.Description, l.ItemTypeId, byItem);
+                    if (fits || better is not int b || !items.TryGetValue(b, out var bi)) continue;
+                    result.WrongItemLines.Add(new StockMonthWatchLineDto
+                    {
+                        InvoiceId = l.InvoiceId,
+                        InvoiceNumber = l.InvoiceNumber,
+                        Date = l.Date,
+                        Description = l.Description!,
+                        Amount = l.LineTotal,
+                        ItemTypeId = l.ItemTypeId,
+                        ItemTypeName = Name(l.ItemTypeId),
+                        BetterItemTypeId = b,
+                        BetterItemTypeName = bi.Name,
+                        BetterHsCode = bi.HsCode,
+                    });
+                }
+            }
+
+            // 4. Invoice lines whose stock cost is far from what they billed.
+            if (await StockCostingMethod.IsGdFifoAsync(_context, companyId))
+            {
+                var cost = await GetBillCostCheck(companyId, start, end < today ? end : today, 100m);
+                if ((cost.Result as OkObjectResult)?.Value is StockBillCostCheckDto c) result.CostGapLines = c.Rows;
+                else if (cost.Value is StockBillCostCheckDto v) result.CostGapLines = v.Rows;
+            }
+            else result.Notes.Add("Invoice stock cost is not checked: the company values stock at the weighted average.");
+
+            // 5. Items below zero now: sold before their GD came in.
+            var held = names.Select(n => n.Id).ToList();
+            var values = await _stock.GetValuationsAsync(companyId, held);
+            result.BelowZero = values
+                .Where(kv => kv.Value.Quantity < -0.0001m || kv.Value.ValueExcludingTax < -0.005m)
+                .Select(kv => new StockMonthWatchItemDto
+                {
+                    ItemTypeId = kv.Key,
+                    ItemTypeName = Name(kv.Key),
+                    HsCode = names.FirstOrDefault(n => n.Id == kv.Key)?.HSCode,
+                    Quantity = kv.Value.Quantity,
+                    ValueExcludingTax = kv.Value.ValueExcludingTax,
+                })
+                .OrderBy(i => i.ValueExcludingTax).ToList();
+
+            result.Notes.Add("A GD revised from a sheet changes lines already on the books and is not listed here; compare the month on Reconcile to stock sheet after any revision.");
+            result.IssueCount = result.EnteredAfterMatch.Count + result.HandAdjustments.Count + result.WrongItemLines.Count
+                              + result.CostGapLines.Count + result.BelowZero.Count;
+            return Ok(result);
+        }
+
+        /// <summary>Movements as month-watch rows: kind, the invoice or GD
+        /// number they belong to, and the value an adjustment moved.</summary>
+        private async Task<List<StockMonthWatchEntryDto>> EntriesAsync(
+            int companyId, List<StockMovement> moves, Func<int, string> name)
+        {
+            if (moves.Count == 0) return new();
+            var invoiceIds = moves.Where(m => m.SourceType == StockMovementSourceType.Invoice && m.SourceId.HasValue)
+                .Select(m => m.SourceId!.Value).Distinct().ToList();
+            var invoices = await _context.Invoices.AsNoTracking().Where(i => i.CompanyId == companyId && invoiceIds.Contains(i.Id))
+                .ToDictionaryAsync(i => i.Id, i => i.InvoiceNumber);
+            var moveIds = moves.Select(m => m.Id).ToList();
+            var gds = await _context.ImportConsignmentLines.AsNoTracking()
+                .Where(l => l.StockMovementId != null && moveIds.Contains(l.StockMovementId.Value))
+                .Select(l => new { Id = l.StockMovementId!.Value, l.ImportConsignment.GdNumber })
+                .ToDictionaryAsync(x => x.Id, x => x.GdNumber);
+            return moves.Select(m => new StockMonthWatchEntryDto
+            {
+                MovementId = m.Id,
+                MovementDate = m.MovementDate,
+                EnteredAt = m.CreatedAt,
+                Kind = m.SourceType switch
+                {
+                    StockMovementSourceType.Invoice => m.Direction == StockMovementDirection.Out ? "Invoice" : "Credit note",
+                    StockMovementSourceType.ImportConsignment => "GD arrival",
+                    StockMovementSourceType.Adjustment => "Stock adjustment",
+                    StockMovementSourceType.Revaluation => "Value correction",
+                    StockMovementSourceType.PurchaseBill => "Purchase bill",
+                    StockMovementSourceType.GoodsReceipt => "Goods receipt",
+                    _ => m.SourceType.ToString(),
+                },
+                Reference = m.SourceType == StockMovementSourceType.Invoice && m.SourceId is int iid && invoices.TryGetValue(iid, out var no)
+                    ? $"Invoice {no}" : gds.TryGetValue(m.Id, out var gd) ? gd : null,
+                ItemTypeId = m.ItemTypeId,
+                ItemTypeName = name(m.ItemTypeId),
+                Quantity = m.Direction == StockMovementDirection.Out ? -m.Quantity : m.Quantity,
+                ValueChangeExcludingTax = m.LockedValueExcludingTax is decimal lv
+                    ? (m.Direction == StockMovementDirection.Out ? -lv : lv)
+                    : m.ValueAdjustmentExcludingTax ?? 0m,
+                Notes = m.Notes,
+            }).ToList();
+        }
+
         /// <summary>Record the period actually filed for a GD. It is distinct
         /// from the declaration date and may remain unknown.</summary>
         [HttpPut("company/{companyId}/gd-claim-month")]

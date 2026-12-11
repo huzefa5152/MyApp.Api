@@ -1738,6 +1738,14 @@ GD panel and Excel export all say which GDs it took.
   match and entered after it is walked right after it (`WalkOrder`), so a late
   GD reduces what the sheet says is owed; the late-GD re-match skips these
   items. Harness case 28, `test_stock_reconcile.py` section 10.
+- **Month watch lists the causes as they happen** (2026-12-11). `GET /api/stock/company/{id}/month-watch?month=yyyy-MM`
+  (`stock.dashboard.view`, read-only; MCP `check_month_watch`; `Components/stock/MonthWatchPanel`):
+  entries dated on or before the latest sheet match but typed after it, hand
+  adjustments in the month, invoice lines whose goods read like another item
+  (`Helpers/ItemGoods` + `ProductNameMatch.BestItem`, the ONE item-goods
+  definition the invoice line check also uses), cost gaps from the bill-cost
+  check, and items below zero. It never compares a sheet; that stays Reconcile.
+  Suite: `scripts/test_month_watch.py`.
 - **A difference against a consultant's sheet is traced, then fixed at the
   invoice, then reconciled** -- the `reconcile-stock-sheet` skill, with the
   read-only tools in `scripts/stock_sheet_check` (sheet reader, stock reader,
