@@ -1156,6 +1156,87 @@ try
             await db.SaveChangesAsync();
         }
 
+        // 2026-12-11: AY Traders, October 2026 matched to the consultant's
+        // corrected sheet (maintainer's decision). October was matched on 14 Nov
+        // to a draft sheet; the 7 Dec re-match could not reach two items the
+        // sheet shows below zero, so they kept the draft's lines. Cutlery
+        // (4016.1090) loses the draft's 100 Kg ear-cleaning-stick line (invoice
+        // 89 is cutlery); the conveyor belt (4010.1200) match takes the sheet's
+        // figures, GD KAPW-HC-65465 at its revised 189 Kg / 110,441.33; and the
+        // sheet's two leftovers (plastic bottle, warm palace) come in on 31 Oct.
+        // Every write is guarded on the rows still reading as they did.
+        if (!await db.AuditLogs.AnyAsync(a => a.ExceptionType == "AY_OCT_SHEET_MATCH_V1"))
+        {
+            const int ay = 5;
+            var lines = await db.StockRestatementLines
+                .Where(l => l.CompanyId == ay && (l.Id == 566 || l.Id == 567 || l.Id == 642)).ToListAsync();
+            var belt12274 = lines.SingleOrDefault(l => l.Id == 566 && l.StockMovementId == 1168 && l.ItemTypeId == 2814
+                && l.GdNumber == "KAPE-HC-12274" && l.ValueExcludingTax == 846416.50m);
+            var belt65465 = lines.SingleOrDefault(l => l.Id == 567 && l.StockMovementId == 1168 && l.ItemTypeId == 2814
+                && l.GdNumber == "KAPW-HC-65465" && l.ValueExcludingTax == 147901.83m);
+            var earStick = lines.SingleOrDefault(l => l.Id == 642 && l.StockMovementId == 1222 && l.ItemTypeId == 7854
+                && l.GdNumber == "KAPW-HC-65465" && l.ValueExcludingTax == 36314.83m);
+            var bottle = await db.ItemTypes.AnyAsync(i => i.Id == 2722);
+            var palace = await db.ItemTypes.AnyAsync(i => i.Id == 4261);
+            var note = "rows no longer as expected; nothing changed";
+            if (belt12274 != null && belt65465 != null && earStick != null && bottle && palace)
+            {
+                await using var tx = await db.Database.BeginTransactionAsync();
+                // What the belt holds when its 31 Oct match is reached: the lines
+                // must add up to it, or the walk rescales them.
+                var trace = new List<MyApp.Api.Helpers.StockValuation.Step>();
+                await MyApp.Api.Helpers.AdjustmentValueLock.WalkItemAsync(db, ay, 2814, null, null, trace);
+                var at = trace.FindIndex(s => s.MovementId == 1168);
+                var held = at > 0 ? trace[at - 1].RunningQuantity : 0m;
+                if (held > 189m)
+                {
+                    belt12274.ActualValueExcludingTax =
+                        Math.Round(belt12274.ActualValueExcludingTax * 246415.50m / belt12274.ValueExcludingTax, 2);
+                    belt12274.Quantity = held - 189m;
+                    belt12274.ValueExcludingTax = 246415.50m;
+                    belt65465.ActualValueExcludingTax =
+                        Math.Round(belt65465.ActualValueExcludingTax * 110441.33m / belt65465.ValueExcludingTax, 2);
+                    belt65465.Quantity = 189m;
+                    belt65465.ValueExcludingTax = 110441.33m;
+                    db.StockRestatementLines.Remove(earStick);
+                    foreach (var (item, qty, value) in new[] { (2722, 0.745317m, 1690.33m), (4261, 0.552753m, 370.17m) })
+                        db.StockMovements.Add(new MyApp.Api.Models.StockMovement
+                        {
+                            CompanyId = ay,
+                            ItemTypeId = item,
+                            Direction = MyApp.Api.Models.StockMovementDirection.In,
+                            Quantity = qty,
+                            SourceType = MyApp.Api.Models.StockMovementSourceType.Adjustment,
+                            MovementDate = new DateTime(2026, 10, 31),
+                            UnitCostExcludingTax = Math.Round(value / qty, 4),
+                            LockedValueExcludingTax = value,
+                            IsValuationCorrection = true,
+                            Notes = "Leftover on the consultant's October 2026 stock sheet, matched on 11 Dec 2026",
+                            CreatedAt = DateTime.UtcNow,
+                        });
+                    await db.SaveChangesAsync();
+                    var posting = scope.ServiceProvider.GetRequiredService<MyApp.Api.Services.Interfaces.IPostingService>();
+                    await posting.PostInventoryPeriodsAsync(ay, new DateTime(2026, 10, 1));
+                    await tx.CommitAsync();
+                    note = $"belt match set to the sheet (held {held:0.####}); ear-stick line removed from cutlery; "
+                         + "two leftovers added on 31 Oct; stock relief re-posted from 2026-10-01";
+                }
+                else note = $"belt held {held:0.####} at its match; nothing changed";
+            }
+            db.AuditLogs.Add(new MyApp.Api.Models.AuditLog
+            {
+                Timestamp = DateTime.UtcNow,
+                Level = "Info",
+                UserName = "system",
+                HttpMethod = "SEED",
+                RequestPath = "/migrations/ay-oct-sheet-match",
+                StatusCode = 200,
+                ExceptionType = "AY_OCT_SHEET_MATCH_V1",
+                Message = "One-time repair: " + note + ".",
+            });
+            await db.SaveChangesAsync();
+        }
+
         // Item types are NOT auto-seeded — operators curate their own catalog
         // (an FBR-off business has no use for the FBR-mapped starter categories).
         // The Demo environment still seeds them below so its demo data has stock.
