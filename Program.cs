@@ -1237,6 +1237,96 @@ try
             await db.SaveChangesAsync();
         }
 
+        // 2026-12-11: AY Traders item 7816 (8481.1000) matched to the October
+        // sheet (maintainer's decision). It was matched to the September sheet
+        // with the match dated 18 Oct, which put back the gate valves invoice 78
+        // (10 Oct) had taken; the value came out right, but the item held 3,163.75
+        // gate valves where the sheet has 1,652 brass ball valves on GD
+        // KAPW-HC-65465. A count correction moving no value, then a match to that
+        // GD line as at 31 Oct -- what Reconcile does with the sheet's quantity
+        // ticked. Guarded on the item never having been matched since.
+        if (!await db.AuditLogs.AnyAsync(a => a.ExceptionType == "AY_BALL_VALVE_OCT_MATCH_V1"))
+        {
+            const int ay = 5, valve = 7816;
+            var asOf = new DateTime(2026, 10, 31);
+            var note = "item no longer as expected; nothing changed";
+            var matchedSince = await db.StockRestatementLines
+                .AnyAsync(l => l.CompanyId == ay && l.ItemTypeId == valve && l.StockMovementId != 906);
+            var trace = new List<MyApp.Api.Helpers.StockValuation.Step>();
+            var at = await MyApp.Api.Helpers.AdjustmentValueLock.WalkItemAsync(db, ay, valve,
+                m => m.MovementDate <= asOf, null, trace);
+            if (!matchedSince && at.Quantity > 3163m && at.Quantity < 3164.5m
+                && Math.Abs(at.ValueExcludingTax - 1857811.89m) < 1m)
+            {
+                await using var tx = await db.Database.BeginTransactionAsync();
+                db.StockMovements.Add(new MyApp.Api.Models.StockMovement
+                {
+                    CompanyId = ay,
+                    ItemTypeId = valve,
+                    Direction = MyApp.Api.Models.StockMovementDirection.Out,
+                    Quantity = at.Quantity - 1652m,
+                    SourceType = MyApp.Api.Models.StockMovementSourceType.Adjustment,
+                    MovementDate = asOf,
+                    LockedValueExcludingTax = 0m,
+                    LockedActualValueExcludingTax = 0m,
+                    IsValuationCorrection = true,
+                    Notes = "Count corrected to the consultant's October 2026 sheet (1,652 brass ball valves); no value moves",
+                    CreatedAt = DateTime.UtcNow,
+                });
+                await db.SaveChangesAsync();
+                var restatements = scope.ServiceProvider.GetRequiredService<MyApp.Api.Services.Implementations.StockRestatementService>();
+                MyApp.Api.DTOs.FifoRestatementResultDto res;
+                try
+                {
+                res = await restatements.RestateAsync(ay, 1, "system", new MyApp.Api.DTOs.FifoRestatementRequestDto
+                {
+                    AsOf = asOf,
+                    Commit = true,
+                    SourceFile = "Ay Traders Oct Stock Sheet.xlsx",
+                    Lines = new()
+                    {
+                        new MyApp.Api.DTOs.FifoRestatementLineDto
+                        {
+                            ItemTypeId = valve, GdNumber = "KAPW-HC-65465", GdDate = new DateTime(2026, 10, 12),
+                            ClaimMonth = new DateTime(2026, 10, 1), SourceRow = 103, Description = "BRASS BALL VALVE",
+                            Quantity = 1652m, ValueExcludingTax = 1857812.17m, SalesTaxRate = 18m,
+                        },
+                    },
+                });
+                }
+                catch (Exception ex)
+                {
+                    app.Logger.LogError(ex, "AY ball valve October match failed; rolled back.");
+                    res = new MyApp.Api.DTOs.FifoRestatementResultDto();
+                }
+                if (res.Committed)
+                {
+                    await tx.CommitAsync();
+                    note = $"count corrected from {at.Quantity:0.####} to 1,652 with no value moved; matched to GD KAPW-HC-65465 "
+                         + "(1,652 Pcs, 1,857,812.17) as at 31 Oct; stock relief re-posted";
+                }
+                else
+                {
+                    await tx.RollbackAsync();
+                    note = "the match was refused: " + string.Join("; ", res.Items.Where(i => i.Error != null).Select(i => i.Error))
+                         + "; nothing changed";
+                }
+            }
+            db.ChangeTracker.Clear();
+            db.AuditLogs.Add(new MyApp.Api.Models.AuditLog
+            {
+                Timestamp = DateTime.UtcNow,
+                Level = "Info",
+                UserName = "system",
+                HttpMethod = "SEED",
+                RequestPath = "/migrations/ay-ball-valve-oct-match",
+                StatusCode = 200,
+                ExceptionType = "AY_BALL_VALVE_OCT_MATCH_V1",
+                Message = "One-time repair: " + note + ".",
+            });
+            await db.SaveChangesAsync();
+        }
+
         // Item types are NOT auto-seeded — operators curate their own catalog
         // (an FBR-off business has no use for the FBR-mapped starter categories).
         // The Demo environment still seeds them below so its demo data has stock.
