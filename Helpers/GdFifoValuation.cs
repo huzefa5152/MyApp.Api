@@ -380,6 +380,17 @@ namespace MyApp.Api.Helpers
                             excess -= take;
                         }
                     }
+                    // A sheet row below zero (2026-12-11): the goods were sold
+                    // before their GD came in. The item holds nothing and owes
+                    // that value, exactly as a sale by value past every pool
+                    // does, so the next GD for it pays it off first. Its
+                    // quantity is the books' own; a match never moves quantity.
+                    foreach (var l in restated.Where(l => l.Quantity <= 0m && l.Value < 0m))
+                    {
+                        var oq = -l.Quantity; var ov = -l.Value; var oa = Math.Max(0m, -l.ActualValue);
+                        owed.Add(new Owed(m.Id, ov, oq, oa));
+                        owedValue += ov; owedQty += oq; owedActual += oa;
+                    }
                     var delta = RunValue() - before;
                     if (delta > 0m) valueIn += delta; else valueOut += -delta;
                     trace?.Add(new StockValuation.Step(m.Id, 0m, Round(Math.Abs(delta)), RunQty(),
@@ -469,14 +480,21 @@ namespace MyApp.Api.Helpers
                         {
                             var o = owed[0];
                             var ov = Math.Min(o.Value, restValue);
-                            var oq = ov >= restValue ? rest : rest * ov / restValue;
-                            var oa = ov >= restValue ? restActual : Round(restActual * ov / restValue);
                             var estQ = ov >= o.Value ? o.Quantity : o.Quantity * ov / o.Value;
                             var estA = ov >= o.Value ? o.Actual : Round(o.Actual * ov / o.Value);
+                            // Owed by a stock-sheet match (a row below zero):
+                            // its units were counted by the sales that made
+                            // it, so the arrival hands over those units and
+                            // the value, and no sale's quantity is re-derived.
+                            var fromMatch = book.Restatements.ContainsKey(o.MovementId);
+                            var oq = fromMatch ? Math.Min(estQ, rest)
+                                : ov >= restValue ? rest : rest * ov / restValue;
+                            var oa = ov >= restValue ? restActual : Round(restActual * ov / restValue);
                             if (ov >= o.Value) owed.RemoveAt(0);
                             else owed[0] = o with { Value = o.Value - ov, Quantity = o.Quantity - estQ, Actual = o.Actual - estA };
                             owedValue -= ov; owedQty -= estQ; owedActual -= estA;
-                            saleQty[o.MovementId] = saleQty.GetValueOrDefault(o.MovementId) + oq - estQ;
+                            if (!fromMatch)
+                                saleQty[o.MovementId] = saleQty.GetValueOrDefault(o.MovementId) + oq - estQ;
                             exactQty += estQ - oq; totalOut += oq - estQ;
                             settledActual += oa - estA;
                             list.Add(new Take(ShortfallKey, oq, ov, oa));
@@ -697,18 +715,25 @@ namespace MyApp.Api.Helpers
         /// Date then id, except that a sale by value dated BEFORE a stock-sheet
         /// match but entered AFTER it is walked right after that match: the sheet
         /// already describes the stock on its date without that sale, so the
-        /// sale's amount comes off the sheet's lines (CLAUDE.md 5b-24).
+        /// sale's amount comes off the sheet's lines (CLAUDE.md 5b-24). A match
+        /// that leaves the item owing (a sheet row below zero) does the same for
+        /// every movement dated before it and entered after it: a GD typed late
+        /// then pays off what the sheet says is owed, rather than an older debt
+        /// the match replaces.
         /// </summary>
         private static IEnumerable<Movement> WalkOrder(IEnumerable<Movement> movements, Book book)
         {
             var list = movements.ToList();
             var matches = list.Where(m => book.Restatements.ContainsKey(m.Id)).ToList();
-            if (matches.Count == 0 || book.SaleValues.Count == 0)
+            var owing = matches.Where(r => book.Restatements[r.Id].Any(l => l.Quantity <= 0m && l.Value < 0m)).ToList();
+            if (matches.Count == 0 || (book.SaleValues.Count == 0 && owing.Count == 0))
                 return list.OrderBy(m => m.Date).ThenBy(m => m.Id);
             return list.Select(m =>
                 {
-                    if (!book.SaleValues.ContainsKey(m.Id)) return (m, m.Date, m.Id, 0);
-                    var after = matches.Where(r => r.Id < m.Id && r.Date > m.Date)
+                    var anchors = book.SaleValues.ContainsKey(m.Id) ? matches
+                        : book.Restatements.ContainsKey(m.Id) ? null : owing;
+                    if (anchors == null || anchors.Count == 0) return (m, m.Date, m.Id, 0);
+                    var after = anchors.Where(r => r.Id < m.Id && r.Date > m.Date)
                         .OrderByDescending(r => r.Date).ThenByDescending(r => r.Id).FirstOrDefault();
                     return after.Id == 0 ? (m, m.Date, m.Id, 0) : (m, after.Date, after.Id, 1);
                 })

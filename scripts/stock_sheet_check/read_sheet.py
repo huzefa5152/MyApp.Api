@@ -38,7 +38,7 @@ for r in rows:
     by_hs[r["hs"]].append(r)
 refused = {k: v for k, v in by_hs.items() if sum(num(r["bq"]) for r in v) <= 0}
 if refused:
-    print("\nCLOSING QUANTITY ZERO OR BELOW -- the software refuses the whole sheet while any item is like this:")
+    print("\nCLOSING QUANTITY ZERO OR BELOW -- Reconcile matches these as an amount owed (value below zero) or reports them (value above zero); check they are real:")
     for k, v in sorted(refused.items()):
         print(f"  HS {k}: rows {[r['row'] for r in v]} quantity {sum(num(r['bq']) for r in v):,.4f} value {sum(num(r['bv']) for r in v):,.2f}")
 

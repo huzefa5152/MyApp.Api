@@ -55,8 +55,14 @@ namespace MyApp.Api.Services.Implementations
             {
                 if (string.IsNullOrWhiteSpace(l.GdNumber) || l.GdNumber.Trim().Length > 100)
                     throw Refused($"Row {l.SourceRow}: a GD number is required.");
-                if (l.Quantity <= 0m || l.ValueExcludingTax < 0m || l.SalesTaxRate < 0m || l.SalesTaxRate >= 100m)
-                    throw Refused($"Row {l.SourceRow}: quantity must be above zero, value not negative, rate 0 to under 100.");
+                // A line below zero (quantity not above zero, value below
+                // zero) is a sheet row for goods sold before their GD: the
+                // item owes that value (2026-12-11). It must be the item's
+                // only line, checked below.
+                var owes = l.Quantity <= 0m && l.ValueExcludingTax < 0m;
+                if ((!owes && (l.Quantity <= 0m || l.ValueExcludingTax < 0m)) || l.SalesTaxRate < 0m || l.SalesTaxRate >= 100m)
+                    throw Refused($"Row {l.SourceRow}: quantity must be above zero and value not negative (or both below zero "
+                                  + "for goods sold before their GD), rate 0 to under 100.");
                 if (l.ClaimMonth is { } cm && (cm.Day != 1 || cm.TimeOfDay != TimeSpan.Zero))
                     throw Refused($"Row {l.SourceRow}: claim month must be the first day of the month.");
             }
@@ -117,7 +123,9 @@ namespace MyApp.Api.Services.Implementations
                 item.FifoValue = fifo.ValueExcludingTax;
                 item.WeightedAverageValue = wa.ValueExcludingTax;
                 item.LandedValue = wa.ActualValueExcludingTax;
-                if (Math.Abs(item.SheetQuantity - item.OnHand) > 0.0001m)
+                if (g.Count() > 1 && g.Any(l => l.ValueExcludingTax < 0m))
+                    item.Error = "A line below zero (goods sold before their GD) must be the item's only line.";
+                else if (Math.Abs(item.SheetQuantity - item.OnHand) > 0.0001m)
                     item.Error = $"The sheet has {item.SheetQuantity:0.####} but {item.OnHand:0.####} is on hand. " +
                                  "Correct the quantity first (a stock adjustment); a restatement never moves quantity.";
                 result.Items.Add(item);
@@ -258,6 +266,12 @@ namespace MyApp.Api.Services.Implementations
                         ValueExcludingTax = r.ValueExcludingTax,
                         SalesTaxRate = r.SalesTaxRate,
                     }).ToList());
+            // A match that left the item owing (a sheet row below zero) needs no
+            // re-match: the walk keeps a late GD beside it at its own cost and
+            // the GD reduces what is owed.
+            affected.RemoveAll(a => sheet.TryGetValue(a.Restatement.MovementId, out var ls)
+                                    && ls.Any(l => l.ValueExcludingTax < 0m));
+            if (affected.Count == 0) return new LateGdPlan(new(), new(), new());
             // A value correction has no sheet: what it left the item holding is the
             // walk's pools on its date without the late GDs. An item holding stock
             // not traced to a GD cannot be restated that way; like any item this

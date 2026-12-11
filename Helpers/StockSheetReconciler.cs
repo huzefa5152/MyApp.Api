@@ -136,6 +136,39 @@ namespace MyApp.Api.Helpers
                     ProposeSheetQuantity = propose, UseSheetQuantity = use,
                 };
 
+                // Sold before its GD came in (2026-12-11): the sheet shows the
+                // item below zero. It is matched to that value as an amount
+                // owed, which the next GD for it pays off. Setting it aside left
+                // a re-match unable to replace an earlier (draft) match.
+                var allQty = rows.Sum(r => r.BalanceQuantity);
+                if (sheetValue < 0m && allQty <= 0.00005m)
+                {
+                    dto.ProposeSheetQuantity = false; dto.UseSheetQuantity = false;
+                    if (item.OnHand > 0.00005m)
+                    {
+                        dto.Error = $"The sheet shows \"{item.Name}\" sold beyond stock ({sheetValue:N2}) but the books still hold "
+                                  + $"{item.OnHand:0.####}. Enter the missing sales, or correct the sheet.";
+                        plan.Items.Add(dto);
+                        continue;
+                    }
+                    var first = rows.OrderBy(r => r.BalanceValueExcludingTax).First();
+                    dto.TargetQuantity = item.OnHand;
+                    dto.TargetValueExcludingTax = sheetValue;
+                    dto.Lines.Add(new StockReconcileLineDto
+                    {
+                        SourceRow = first.SourceRow,
+                        GdNumber = string.IsNullOrWhiteSpace(first.LotRef) ? $"Row {first.SourceRow}" : first.LotRef!.Trim(),
+                        GdDate = first.LotDate, ClaimMonth = first.ClaimMonth,
+                        Description = first.ItemNameOnSheet, HsCode = first.HsCode,
+                        SheetQuantity = allQty, Quantity = item.OnHand, ValueExcludingTax = sheetValue,
+                        SalesTaxRate = first.BalanceSalesTaxRate,
+                    });
+                    dto.Notes.Add($"Sold before its GD came in: the books owe {-sheetValue:N2} until the next GD for it arrives "
+                                + $"(row{(rows.Count > 1 ? "s" : "")} {string.Join(", ", rows.Select(r => r.SourceRow))}).");
+                    plan.Items.Add(dto);
+                    continue;
+                }
+
                 if (meaningful.Count == 0)
                 {
                     // Value with no units: nothing a GD line can hold.

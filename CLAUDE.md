@@ -1724,6 +1724,20 @@ GD panel and Excel export all say which GDs it took.
   Adjustment movements and Revaluations that are not restatements), so the
   operator sees what the sheet is about to overwrite. Informational, never
   blocking.
+- **A sheet row below zero is matched as an amount OWED** (2026-12-11, AY
+  Oct 2026: the corrected sheet showed belt and cutlery below zero -- sold
+  before their GD -- and the planner set them aside, so the 7 Dec re-match left
+  both on the 14 Nov draft's lines). `StockSheetReconciler.Plan` turns an item
+  whose sheet value is below zero and quantity not above zero into ONE line at
+  the books' quantity and the sheet's value; an item the books still hold
+  stock of is an error instead. `StockRestatementService` accepts such a line
+  only as the item's only line. In the walk the match clears the pools and
+  owes that value (the same `owed` list a sale by value past every pool uses),
+  so the next inward pays it off first; the arrival hands over the owed units
+  and no sale's quantity is re-derived from it. Anything dated before such a
+  match and entered after it is walked right after it (`WalkOrder`), so a late
+  GD reduces what the sheet says is owed; the late-GD re-match skips these
+  items. Harness case 28, `test_stock_reconcile.py` section 10.
 - **A difference against a consultant's sheet is traced, then fixed at the
   invoice, then reconciled** -- the `reconcile-stock-sheet` skill, with the
   read-only tools in `scripts/stock_sheet_check` (sheet reader, stock reader,
@@ -2645,11 +2659,12 @@ them can be resolved from FBR.
 | GD costing import: line rules on both paths, leave-out, choose item, file identity | `python scripts/test_gd_import_costing.py`; `node scripts/test_gd_costing_entry.mjs`; `cd scripts/gd_costing_harness && dotnet run -c Release` | `476 passed, 0 failed`; `54/54 checks passed`; `145 checks, 0 failed` |
 | Revise a recorded GD from one sheet: round trip, changed / new / removed together, a quantity cut below what was sold goes below zero with a warning (refused where sales beyond stock are refused), Backfill refused, other company refused | `python scripts/test_gd_revision.py --base <url>` | `48 passed, 0 failed` |
 | Invoice Sales Detail: periods, filters, Excel = screen, Excel format pinned, access | `python scripts/test_invoice_sales_detail.py` (add `--db "<conn>"` for the FBR-submitted cases); `node scripts/test_invoice_sales_detail.mjs` | `64/64 checks passed` (with `--db`; 61 + 3 skipped without); `45/45 checks passed` |
-| FIFO by GD (claimed first, never blocks, WA unchanged) | `cd scripts/stock_fifo_harness && dotnet run -c Release`; `python scripts/test_stock_fifo.py`; `node scripts/test_fifo_pricing.mjs` | `258 checks, 0 failed`; `95/95 checks passed`; `26/26 checks passed` |
+| FIFO by GD (claimed first, never blocks, WA unchanged) | `cd scripts/stock_fifo_harness && dotnet run -c Release`; `python scripts/test_stock_fifo.py`; `node scripts/test_fifo_pricing.mjs` | `276 checks, 0 failed`; `95/95 checks passed`; `26/26 checks passed` |
 | Import Tax Desk (register, input-tax worksheet, tie-out) | `python scripts/test_import_tax_desk.py` | `27/27 checks passed` |
 | Dashboards (shared sale filter, receivables, landed margin, tax position, drills tie, permissions) | `python scripts/test_dashboard_kpis.py` (add `--db "<conn>"` for the DB-backed cases); `node scripts/test_dashboard_ui.mjs` | `197/197 checks passed` (with `--db`); `20 passed, 0 failed` |
 | Invoices take their amount out of stock (5b-24): GD first, any quantity, late GD, edit, delete, back-dated, MCP, selling before the GD lands (no refusal; the next GD pays the oldest pre-sale first; weighted average still refuses) | `python scripts/test_stock_sale_by_value.py --base <url>` | `all sale-by-value checks passed` |
 | An old invoice takes its amount out (MCP `prepare_invoice_stock_by_amount`): plan saves nothing, commit leaves invoice and filing alone, a later GD settles a shortfall, refusals, permission | `python scripts/test_invoice_stock_by_amount.py --base <url> --db <local db>` | `15/15 invoice stock-by-amount checks passed` |
+| One importer month typed the way the importers type it (next month, any order): invoice before GD, late GD, reversal pair, customs revision, month-end match incl. an item owed, a second match, next month | `python scripts/test_importer_month_flow.py --base <url>` | `33/33 month flow checks passed` |
 | GD charges, customs units, letters of credit | `python scripts/test_import_charges_units_lcs.py` | `24/24 checks passed` |
 | Inventory Overlay (two books, one total; normal mode unchanged) | `python scripts/test_inventory_overlay.py` (add `--db <branch db>` for the submitted-lock case) | `71/71 checks passed` (1 skipped without `--db`) |
 | Hosted MCP: door, premium grant, company / division isolation, catalog, activity | `python scripts/test_mcp_isolation.py --base <url> --db <local db>` | `45/45 isolation checks passed` |

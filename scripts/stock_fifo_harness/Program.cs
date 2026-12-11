@@ -768,6 +768,75 @@ List<string> Order(Result r, int movementId) => r.Takes[movementId].Select(t => 
     Check("average: an unlocked one is re-costed as before", StockValuation.Compute(10m, 1000m, 0m, 18m, wa).ValueExcludingTax == 3600m);
 }
 
+// ── 28. A sheet row below zero is matched as an amount owed (2026-12-11) ──
+// AY Oct 2026: belt and cutlery were sold before their GD; the corrected sheet
+// shows them below zero, Reconcile set them aside, and a draft match stayed.
+{
+    Book Owing(decimal value) => new()
+    {
+        Lots = { Lot("A", "GD-A", D(2026, 8), D(2026, 9), 10, 1000) },
+        SaleValues = { [1] = 1500m },
+        Restatements = { [2] = new() { Lot("S", "GD-A", D(2026, 8), null, -5m, value) } },
+    };
+    var sale = Out(1, D(2026, 11, 5), 1);
+    var match = new Movement(2, D(2026, 11, 30), true, 0m, null, null, null, 0m, null, "Revaluation", null);
+
+    var noMatch = Owing(-700m); noMatch.Restatements.Clear();
+    var before = GdFifoValuation.Compute(10, 1000, 0, 18, noMatch, new[] { sale });
+    Check("owing: the sale by value leaves the item owing 500 on -5", before.Position.ValueExcludingTax == -500m
+        && before.Position.Quantity == -5m, $"{before.Position.ValueExcludingTax} / {before.Position.Quantity}");
+
+    var r = GdFifoValuation.Compute(10, 1000, 0, 18, Owing(-700m), new[] { sale, match });
+    Check("owing: the match lands on the sheet's -700, quantity unchanged",
+        r.Position.ValueExcludingTax == -700m && r.Position.Quantity == -5m && r.ShortfallValue == 700m,
+        $"{r.Position.ValueExcludingTax} / {r.Position.Quantity}");
+
+    var gd = In(3, D(2026, 12, 5), 10, 100m, type: "ImportConsignment");
+    var paid = GdFifoValuation.Compute(10, 1000, 0, 18, Owing(-700m), new[] { sale, match, gd });
+    Check("owing: the next GD pays the 700 off first and keeps the rest",
+        paid.Position.ValueExcludingTax == 300m && paid.Position.Quantity == 5m && paid.ShortfallValue == 0m,
+        $"{paid.Position.ValueExcludingTax} / {paid.Position.Quantity}");
+    Check("owing: no sale's quantity is re-derived from the match", !paid.SaleQuantities.ContainsKey(2));
+
+    // A GD dated before the match but typed after it pays off what the sheet
+    // says is owed, not the older debt the match replaced.
+    var late = In(4, D(2026, 11, 20), 3, 100m, type: "ImportConsignment");
+    var rl = GdFifoValuation.Compute(10, 1000, 0, 18, Owing(-700m), new[] { sale, match, late });
+    Check("owing: a late GD reduces the sheet's debt (-700 + 300)", rl.Position.ValueExcludingTax == -400m,
+        $"{rl.Position.ValueExcludingTax}");
+
+    // A sale by value dated before the match but typed after it adds to the debt.
+    var b2 = Owing(-700m); b2.SaleValues[5] = 200m;
+    var rs = GdFifoValuation.Compute(10, 1000, 0, 18, b2, new[] { sale, match, Out(5, D(2026, 11, 25), 1) });
+    Check("owing: a late sale adds to what is owed", rs.Position.ValueExcludingTax == -900m, $"{rs.Position.ValueExcludingTax}");
+
+    // A match with positive lines is unchanged by any of this.
+    var plain = new Book { Lots = { Lot("A", "GD-A", D(2026, 8), D(2026, 9), 10, 1000) },
+        Restatements = { [2] = new() { Lot("S", "GD-A", D(2026, 8), null, 10m, 900m) } } };
+    var rp = GdFifoValuation.Compute(10, 1000, 0, 18, plain, new[] { match, In(4, D(2026, 11, 20), 3, 100m) });
+    Check("plain match: a late inward is still walked by date and kept beside the lines",
+        rp.Position.ValueExcludingTax == 1200m && rp.Position.Quantity == 13m, $"{rp.Position.ValueExcludingTax}");
+
+    // The planner: a sheet item below zero becomes one owed line.
+    MyApp.Api.DTOs.StockReconcileSheetRowDto Neg(int n, decimal q, decimal v) => new()
+    { SourceRow = n, LotRef = "GD-A", HsCode = "4016.1090", ItemNameOnSheet = "CUTLERY", BalanceQuantity = q, BalanceValueExcludingTax = v };
+    var it = new StockSheetReconciler.Item(7, "Cutlery", "4016.1090", "Kg", -91.566m, -39_659.05m,
+        Array.Empty<StockSheetReconciler.Pool>(), Array.Empty<string>());
+    var plan = StockSheetReconciler.Plan(new MyApp.Api.DTOs.StockReconcileRequestDto
+        { AsOf = D(2026, 10, 31), Rows = new() { Neg(75, -191.5685m, -36_315.50m) } }, new[] { it });
+    var pi = plan.Items.SingleOrDefault();
+    Check("planner: a row below zero is planned, not set aside",
+        pi != null && pi.Error == null && plan.NotApplied.Count == 0 && plan.CanApply, pi?.Error ?? $"{plan.NotApplied.Count}");
+    Check("planner: one owed line at the books' quantity and the sheet's value",
+        pi?.Lines.Count == 1 && pi.Lines[0].Quantity == -91.566m && pi.Lines[0].ValueExcludingTax == -36_315.50m,
+        pi == null ? "" : $"{pi.Lines.Count}");
+    var held = it with { OnHand = 5m };
+    var refused = StockSheetReconciler.Plan(new MyApp.Api.DTOs.StockReconcileRequestDto
+        { AsOf = D(2026, 10, 31), Rows = new() { Neg(75, -191.5685m, -36_315.50m) } }, new[] { held });
+    Check("planner: below zero on the sheet but stock in the books is an error to resolve",
+        refused.Items.Single().Error != null && !refused.CanApply);
+}
+
 // ── A sheet valued unlike the GD on record (AY, Oct 2026) ────────────
 // A draft sheet valued a GD's lines far below what the GD was recorded at;
 // reconciling to it wrote the GD down.

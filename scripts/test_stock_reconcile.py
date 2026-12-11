@@ -26,6 +26,7 @@ Usage:
     python scripts/test_stock_reconcile.py [--base URL] [--username U] [--password P] [--keep]
 """
 import argparse
+import json
 import os
 import sys
 from datetime import datetime
@@ -279,6 +280,40 @@ def main():
         check("the correction is 20 out, dated the sheet's month end",
               any(m["sourceType"] == "Adjustment" and m["movementDate"][:10] == "2026-09-30" and near(m["quantity"], 20, 1e-4) for m in mv),
               str([(m["sourceType"], m["movementDate"][:10], m["quantity"]) for m in mv]))
+
+        print("\n-- 10. A row below zero (sold before its GD) is matched as an amount owed --")
+        # AY, Oct 2026: the corrected sheet showed belt and cutlery below zero;
+        # Reconcile set them aside and a draft match stayed on both items.
+        belt = item(f"RECON BELT {tag}", "4010.1200")
+        r = requests.post(f"{api}/stock/opening", headers=h, timeout=60, json={
+            "companyId": cid, "itemTypeId": belt, "quantity": 10, "valueExcludingTax": 1000,
+            "salesTaxRate": 18, "asOfDate": "2026-07-01"})
+        check("belt opening set", r.ok, r.text[:200])
+        client = requests.post(f"{api}/clients", headers=h, timeout=60, json={
+            "name": f"Recon Client {tag}", "address": "1 Test Road, Karachi", "phone": "021-1234567",
+            "companyId": cid, "registrationType": "Unregistered"}).json()["id"]
+        r = requests.post(f"{api}/invoices/standalone", headers=h, timeout=120, json={
+            "date": "2026-09-20T00:00:00Z", "companyId": cid, "clientId": client, "gstRate": 18,
+            "items": [{"itemTypeId": belt, "description": "Belt", "quantity": 15, "uom": "Pcs", "unitPrice": 100}]})
+        check("an invoice of 1,500 sells beyond the 1,000 held", r.ok, f"{r.status_code} {r.text[:200]}")
+        breq = {"asOf": "2026-09-30", "sourceFile": "belt.xlsx", "replaceEarlierReconcile": True,
+                "rows": [row(30, "GD-B1", "4010.1200", f"RECON BELT {tag}", -5, -700)]}
+        p = requests.post(f"{api}/stock/company/{cid}/reconcile/plan", headers=h, json=breq, timeout=120).json()
+        bi = next((i for i in p.get("items", []) if i["itemTypeId"] == belt), None)
+        check("the row below zero is planned, not set aside",
+              bi is not None and not bi.get("error") and not p.get("notApplied")
+              and len(bi.get("lines", [])) == 1 and near(bi["lines"][0]["valueExcludingTax"], -700),
+              json.dumps(bi)[:300] if bi else json.dumps(p.get("notApplied"))[:300])
+        r = requests.post(f"{api}/stock/company/{cid}/reconcile/apply", headers=h, json=breq, timeout=300)
+        check("it applies", r.ok and r.json().get("applied") is True, f"{r.status_code} {r.text[:300]}")
+        on = {x["itemTypeId"]: x for x in requests.get(f"{api}/stock/company/{cid}/onhand", headers=h, timeout=60).json()}
+        check("the belt owes the sheet's 700", near(on[belt]["valueExcludingTax"], -700), str(on[belt]["valueExcludingTax"]))
+        r = requests.post(f"{api}/stock/adjust", headers=h, timeout=120, json={
+            "companyId": cid, "itemTypeId": belt, "mode": "delta", "delta": 10, "unitCostExcludingTax": 100,
+            "movementDate": "2026-10-05", "notes": "belts arrived"})
+        check("ten belts at 100 come in", r.ok, f"{r.status_code} {r.text[:200]}")
+        on = {x["itemTypeId"]: x for x in requests.get(f"{api}/stock/company/{cid}/onhand", headers=h, timeout=60).json()}
+        check("they pay the 700 off first: 300 left", near(on[belt]["valueExcludingTax"], 300), str(on[belt]["valueExcludingTax"]))
 
         print("\n-- 5. A company that does not exist --")
         # Cross-company access is pinned in test_tenant_isolation.py suite 21;

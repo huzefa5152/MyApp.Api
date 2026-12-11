@@ -58,7 +58,7 @@ It prints the totals and the rows that will stop a reconcile:
 |---|---|
 | No description | The reader skips the row; its whole value would be written off |
 | Negative balance | More was deducted than the row held (usually a rounded-up amount, sometimes a typing slip) |
-| Closing quantity zero or below | The Reconcile screen refuses the **whole sheet** while any item is like this |
+| Closing quantity zero or below | Value below zero: goods sold before their GD; Reconcile matches the item as an amount owed (if the books hold none of it). Confirm with the consultant it is real, not a slip. Value above zero on no quantity: reported, not applied |
 | Sold out but the quantity is still there | The plan will offer to add that quantity back |
 | Leftovers under one unit | Crumbs; the plan cannot place them on a GD the books hold nothing of |
 
