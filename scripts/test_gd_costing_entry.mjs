@@ -34,6 +34,7 @@ const {
   commitLabel,
   needsNewStockConfirm,
   bulkActions,
+  flaggedRows,
 } = await import(new URL("../myapp-frontend/src/utils/gdCostingEntry.js", import.meta.url).href);
 
 let pass = 0;
@@ -572,6 +573,25 @@ check("bulk actions split the review into problems, unconfirmed and undecided", 
 });
 check("no preview, no buttons", () => {
   assert.deepStrictEqual(bulkActions(null), { problems: [], unconfirmed: [], undecided: [] });
+});
+
+check("flagged rows: each banner names its own lines", () => {
+  const pv = {
+    lines: [
+      { sourceRow: 4, problems: [] },
+      {
+        sourceRow: 9,
+        problems: [{ field: "unit", message: "Unit missing" }],
+        rateWarning: "Rate looks misread",
+      },
+      { sourceRow: 12, problems: [{ field: "hsCode", message: "x" }], leaveOut: true },
+      { sourceRow: 15, problems: [], overwriteWarning: "Replaces", costPlausibilityWarning: "Odd" },
+    ],
+  };
+  assert.deepStrictEqual(flaggedRows(pv), { fix: [9], rate: [9], overwrite: [15], cost: [15] });
+});
+check("flagged rows: no preview, nothing flagged", () => {
+  assert.deepStrictEqual(flaggedRows(null), { fix: [], rate: [], overwrite: [], cost: [] });
 });
 
 console.log(`\n${pass}/${pass + failures.length} checks passed`);

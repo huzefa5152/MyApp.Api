@@ -505,3 +505,21 @@ export const commitLabel = (s) =>
   s.mode === MODE_NEW_ARRIVALS
     ? `Bring ${plural(s.lineCount, "line")} into stock`
     : `Record ${plural(s.lineCount, "line")}`;
+
+/**
+ * The source rows behind each banner at the top of "Check the lines", so the
+ * banner can name them and link to each line instead of only counting them.
+ * `fix` matches the step's "to fix" count (left-out lines are not to fix); the
+ * warnings match the server's counts, which include every line.
+ */
+export function flaggedRows(preview) {
+  const out = { fix: [], rate: [], overwrite: [], cost: [] };
+  for (const l of preview?.lines || []) {
+    const row = l.sourceRow;
+    if (!l.leaveOut && (l.problems || []).length > 0) out.fix.push(row);
+    if (l.rateWarning) out.rate.push(row);
+    if (l.overwriteWarning) out.overwrite.push(row);
+    if (l.costPlausibilityWarning) out.cost.push(row);
+  }
+  return out;
+}

@@ -26,7 +26,7 @@ import {
   setGdCustomsUnit,
 } from "../api/spreadsheetImportApi";
 import BillStep from "../Components/bill/BillStep";
-import BillChecklist from "../Components/bill/BillChecklist";
+import BillChecklist, { jumpToAnchor } from "../Components/bill/BillChecklist";
 import GdLineEditor from "../Components/costing/GdLineEditor";
 import LateGdMatchPanel from "../Components/stock/LateGdMatchPanel";
 import GdReviewLines from "../Components/costing/GdReviewLines";
@@ -48,6 +48,8 @@ import {
   qtyText,
   computeCosting,
   bulkActions,
+  flaggedRows,
+  lineAnchor,
 } from "../utils/gdCostingEntry";
 
 /**
@@ -152,6 +154,42 @@ const bulkBtn = (color) => ({
   fontSize: 13.5,
   cursor: "pointer",
 });
+
+/**
+ * "Row 9, Row 15" -- each a link that scrolls to that line's card. `before` /
+ * `after` (brackets, a full stop) stay on the same line as the first / last link.
+ */
+function RowLinks({ rows, before = "", after = "" }) {
+  return rows.map((r, i) => (
+    <span key={r} style={{ whiteSpace: "nowrap" }}>
+      {i > 0 && ", "}
+      {i === 0 && before}
+      <button
+        type="button"
+        onClick={() => jumpToAnchor(lineAnchor(r))}
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          minHeight: 44,
+          // 44px to tap, without stretching the banner's line spacing.
+          margin: "-11px 0",
+          verticalAlign: "middle",
+          padding: "0 2px",
+          border: "none",
+          background: "none",
+          color: "inherit",
+          font: "inherit",
+          fontWeight: 700,
+          textDecoration: "underline",
+          cursor: "pointer",
+        }}
+      >
+        Row {r}
+      </button>
+      {i === rows.length - 1 && after}
+    </span>
+  ));
+}
 
 function Banner({ tone = "warn", children }) {
   const c = {
@@ -712,6 +750,7 @@ export default function GdCostingImportPage() {
   const lines = preview?.lines || [];
   const fixCount = lines.filter((l) => !l.leaveOut && (l.problems || []).length > 0).length;
   const leftCount = lines.filter((l) => l.leaveOut).length;
+  const flagged = flaggedRows(preview);
   const notes = source ? sheetNotes : preview?.warnings || [];
 
   return (
@@ -1155,6 +1194,13 @@ export default function GdCostingImportPage() {
                 {e}
               </Banner>
             ))}
+            {flagged.fix.length > 0 && (
+              <Banner tone="error">
+                Fix {flagged.fix.length === 1 ? "this line" : "these lines"} before bringing the GD
+                in (or leave {flagged.fix.length === 1 ? "it" : "them"} out):{" "}
+                <RowLinks rows={flagged.fix} />
+              </Banner>
+            )}
             {preview.stockSheetMatchCount > 0 && (
               <Banner tone="warn">
                 {preview.stockSheetMatchCount} line
@@ -1171,20 +1217,22 @@ export default function GdCostingImportPage() {
                 {preview.overwriteWarningCount > 0 && (
                   <>
                     {" "}
-                    {preview.overwriteWarningCount} will REPLACE an actual cost recorded earlier.
+                    {preview.overwriteWarningCount} will REPLACE an actual cost recorded earlier{" "}
+                    <RowLinks rows={flagged.overwrite} before="(" after=")." />
                   </>
                 )}
                 {preview.costPlausibilityWarningCount > 0 && (
                   <>
                     {" "}
                     {preview.costPlausibilityWarningCount} would write a cost that does not fit the
-                    stock it lands on.
+                    stock it lands on <RowLinks rows={flagged.cost} before="(" after=")." />
                   </>
                 )}
                 {preview.rateWarningCount > 0 && (
                   <>
                     {" "}
-                    {preview.rateWarningCount} carry a rate above 50%, usually a "1" meant as 1%.
+                    {preview.rateWarningCount} carry a rate above 50%, usually a "1" meant as 1%{" "}
+                    <RowLinks rows={flagged.rate} before="(" after=")." />
                   </>
                 )}
               </Banner>
