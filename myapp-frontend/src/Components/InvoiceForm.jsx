@@ -1,5 +1,14 @@
 import { useState, useEffect, useMemo, useRef } from "react";
-import { MdSearch, MdCheck, MdInfo, MdLock, MdAdd, MdPersonAdd, MdExpandMore, MdExpandLess } from "react-icons/md";
+import {
+  MdSearch,
+  MdCheck,
+  MdInfo,
+  MdLock,
+  MdAdd,
+  MdPersonAdd,
+  MdExpandMore,
+  MdExpandLess,
+} from "react-icons/md";
 import { getPendingChallansByCompany } from "../api/challanApi";
 import { getSalesOrdersForPicker } from "../api/salesOrderApi";
 import { createInvoice, getLastRatesForChallan } from "../api/invoiceApi";
@@ -11,7 +20,12 @@ import { getFbrApplicableScenarios } from "../api/fbrApi";
 import { saveItemFbrDefaults } from "../api/lookupApi";
 import { formStyles, modalSizes, formShell, formBodyFill, colors } from "../theme";
 import { todayYmd } from "../utils/dateInput";
-import { ADVANCE_TAX_OPTIONS, advanceTaxLabel, findAdvanceTax, advanceTaxAmount } from "../config/advanceTax";
+import {
+  ADVANCE_TAX_OPTIONS,
+  advanceTaxLabel,
+  findAdvanceTax,
+  advanceTaxAmount,
+} from "../config/advanceTax";
 import { usePermissions } from "../contexts/PermissionsContext";
 import SmartItemAutocomplete from "./SmartItemAutocomplete";
 import SearchableItemTypeSelect from "./SearchableItemTypeSelect";
@@ -24,10 +38,22 @@ import TaxRateNotice from "./TaxRateNotice";
 import BillStep from "./bill/BillStep";
 import BillChecklist from "./bill/BillChecklist";
 import BillTotals from "./bill/BillTotals";
-import { BILL_ANCHORS, lineAnchor, rateBlockText, billChecklist, billTotalsRows, salesTaxBase } from "../utils/billEntry";
+import {
+  BILL_ANCHORS,
+  lineAnchor,
+  rateBlockText,
+  billChecklist,
+  billTotalsRows,
+  salesTaxBase,
+} from "../utils/billEntry";
 import useImportedTaxRates from "../hooks/useImportedTaxRates";
 import useScenarioFollowsGoods from "../hooks/useScenarioFollowsGoods";
-import BillTaxTreatmentField, { isOutsideFbr, taxLabel, outsideFbrRate, outsideFbrScenario } from "./BillTaxTreatmentField";
+import BillTaxTreatmentField, {
+  isOutsideFbr,
+  taxLabel,
+  outsideFbrRate,
+  outsideFbrScenario,
+} from "./BillTaxTreatmentField";
 import BulkItemTypeBar from "./BulkItemTypeBar";
 import AccountSelect from "./AccountSelect";
 import ClientForm from "./ClientForm";
@@ -42,9 +68,12 @@ import BillNumberField, { billNumberPayload } from "./BillNumberField";
 // to retype "Pcs" / "KG" / etc. each line.
 import LookupAutocomplete from "./LookupAutocomplete";
 import AttachmentManager from "./AttachmentManager";
-import ManualFilingStep, { emptyManualFiling, keptCodes, manualFilingPayload } from "./ManualFilingStep";
+import ManualFilingStep, {
+  emptyManualFiling,
+  keptCodes,
+  manualFilingPayload,
+} from "./ManualFilingStep";
 import { defaultAccountPlaceholder } from "../utils/accountDisplay";
-
 
 // Per-scenario buyer-kind metadata. Mirrors StandaloneInvoiceForm so the
 // two flows behave identically on buyer filtering. See V1.12 §9 + §10.
@@ -84,7 +113,17 @@ const SCENARIO_META = {
   SN028: { buyerKind: "walk-in" },
 };
 
-export default function InvoiceForm({ companyId, company, onClose, onSaved, prefillChallanId, prefillChallanIds, billsMode = false, defaultDivisionId, canRecordManual = false }) {
+export default function InvoiceForm({
+  companyId,
+  company,
+  onClose,
+  onSaved,
+  prefillChallanId,
+  prefillChallanIds,
+  billsMode = false,
+  defaultDivisionId,
+  canRecordManual = false,
+}) {
   // billsMode: true when this form is mounted from the Bills tab. Hides
   // the HS Code and Sale Type columns — those stay Invoice-tab concerns.
   // Item Type affordances (per-row picker, bulk-apply toolbar, "+ New
@@ -96,7 +135,7 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
   // The FBR scenario picker is separately fbrEnabled-gated. Description
   // stays the existing challan-style SmartItemAutocomplete.
   const { has } = usePermissions();
-  const canCreateClient   = has("clients.manage.create");
+  const canCreateClient = has("clients.manage.create");
   const canCreateItemType = has("itemtypes.manage.create");
   // FBR integration toggle (company-level). When off, the bill is a plain
   // non-FBR bill: no scenario step, editable GST, no scenario saved.
@@ -244,7 +283,13 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
     if (!newId || !picked) return;
     setItemTypeIds((prev) => {
       const next = { ...prev };
-      const newHs = {}, newSt = {}, newUom = {}, newFbrUom = {}, clearNi = {}, newAcct = {}, newDesc = {};
+      const newHs = {},
+        newSt = {},
+        newUom = {},
+        newFbrUom = {},
+        clearNi = {},
+        newAcct = {},
+        newDesc = {};
       for (const item of allItems) {
         const id = item.id;
         if (mode === "empty" && next[id]) continue;
@@ -265,18 +310,20 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
       }
       // Apply the keyed updates outside this updater so each set runs.
       setTimeout(() => {
-        if (Object.keys(newHs).length) setItemHsCodes(p => ({ ...p, ...newHs }));
-        if (Object.keys(newSt).length) setItemSaleTypes(p => ({ ...p, ...newSt }));
-        if (Object.keys(newUom).length) setItemUoms(p => ({ ...p, ...newUom }));
-        if (Object.keys(newFbrUom).length) setItemFbrUomIds(p => ({ ...p, ...newFbrUom }));
-        if (Object.keys(clearNi).length) setItemNonInvIds(p => ({ ...p, ...clearNi }));
-        if (Object.keys(clearNi).length) setItemNewTypes(p => ({ ...p, ...clearNi }));
-        if (Object.keys(newAcct).length) setItemAccountIds(p => ({ ...p, ...newAcct }));
-        if (Object.keys(newDesc).length) setItemDescriptions(p => {
-          const out = { ...p };
-          for (const [id, d] of Object.entries(newDesc)) out[id] = descriptionAfterPick(d.current, d.prevAuto, picked);
-          return out;
-        });
+        if (Object.keys(newHs).length) setItemHsCodes((p) => ({ ...p, ...newHs }));
+        if (Object.keys(newSt).length) setItemSaleTypes((p) => ({ ...p, ...newSt }));
+        if (Object.keys(newUom).length) setItemUoms((p) => ({ ...p, ...newUom }));
+        if (Object.keys(newFbrUom).length) setItemFbrUomIds((p) => ({ ...p, ...newFbrUom }));
+        if (Object.keys(clearNi).length) setItemNonInvIds((p) => ({ ...p, ...clearNi }));
+        if (Object.keys(clearNi).length) setItemNewTypes((p) => ({ ...p, ...clearNi }));
+        if (Object.keys(newAcct).length) setItemAccountIds((p) => ({ ...p, ...newAcct }));
+        if (Object.keys(newDesc).length)
+          setItemDescriptions((p) => {
+            const out = { ...p };
+            for (const [id, d] of Object.entries(newDesc))
+              out[id] = descriptionAfterPick(d.current, d.prevAuto, picked);
+            return out;
+          });
       }, 0);
       return next;
     });
@@ -356,9 +403,12 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
         // pre-ticks challans still in the pending/unbilled list; the client is
         // taken from the first match. If none match (billed since), fall back
         // to the empty state silently.
-        const prefillIds = (prefillChallanIds && prefillChallanIds.length)
-          ? prefillChallanIds
-          : (prefillChallanId ? [prefillChallanId] : []);
+        const prefillIds =
+          prefillChallanIds && prefillChallanIds.length
+            ? prefillChallanIds
+            : prefillChallanId
+              ? [prefillChallanId]
+              : [];
         if (prefillIds.length) {
           const matched = billableChallans.filter((c) => prefillIds.includes(c.id));
           if (matched.length) {
@@ -390,15 +440,23 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
   // Per-company Non-Inventory Items (GL-account shortcut lines: Freight, Discount, …).
   // A company with GL off / no items resolves to [] and the picker shows none.
   useEffect(() => {
-    if (!companyId) { setNonInvItems([]); return; }
-    getNonInventoryItemsByCompany(companyId, true).then(({ data }) => setNonInvItems(data || [])).catch(() => setNonInvItems([]));
+    if (!companyId) {
+      setNonInvItems([]);
+      return;
+    }
+    getNonInventoryItemsByCompany(companyId, true)
+      .then(({ data }) => setNonInvItems(data || []))
+      .catch(() => setNonInvItems([]));
   }, [companyId]);
 
   // GL accounts (income side highlighted) for the per-line Account picker.
   // Empty when GL isn't set up / the caller lacks accounting.coa.view → the
   // Account column stays hidden and lines post to the derived default.
   useEffect(() => {
-    if (!companyId) { setAccounts([]); return; }
+    if (!companyId) {
+      setAccounts([]);
+      return;
+    }
     getAccountsFlat(companyId)
       .then(({ data }) => setAccounts((data || []).filter((a) => a.isActive)))
       .catch(() => setAccounts([]));
@@ -455,28 +513,36 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
       }
     })();
 
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [selectedIds, companyId, fetchedRateChallanIds]);
 
   // Decorate scenarios with local meta — same shape as StandaloneInvoiceForm.
   const enrichedScenarios = useMemo(
-    () => scenarios.map((s) => ({
-      ...s,
-      meta: SCENARIO_META[s.code] || { buyerKind: "either" },
-    })),
+    () =>
+      scenarios.map((s) => ({
+        ...s,
+        meta: SCENARIO_META[s.code] || { buyerKind: "either" },
+      })),
     [scenarios],
   );
 
   // The chosen scenario's full record (sale type + rate + buyerKind) — drives
   // GST rate, item-type filter, AND the client dropdown filter.
   const chosenScenario = useMemo(
-    () => outsideFbr ? outsideFbrScenario(taxTreatment) : enrichedScenarios.find((s) => s.code === scenarioCode) || null,
+    () =>
+      outsideFbr
+        ? outsideFbrScenario(taxTreatment)
+        : enrichedScenarios.find((s) => s.code === scenarioCode) || null,
     [enrichedScenarios, scenarioCode, outsideFbr, taxTreatment],
   );
   const changeTaxTreatment = (value) => {
     setTaxTreatment(value);
-    if (isOutsideFbr(value)) { setGstRate(outsideFbrRate(value)); setFurtherTaxRate(""); }
-    else setGstRate(enrichedScenarios.find((s) => s.code === scenarioCode)?.defaultRate ?? 18);
+    if (isOutsideFbr(value)) {
+      setGstRate(outsideFbrRate(value));
+      setFurtherTaxRate("");
+    } else setGstRate(enrichedScenarios.find((s) => s.code === scenarioCode)?.defaultRate ?? 18);
   };
   // A 3rd Schedule scenario (SN008 / SN027) is taxed on the retail price, so it
   // needs one on every line. Read from the scenario record the server sends
@@ -579,16 +645,17 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
     const term = dcSearch.trim().toLowerCase();
     const base = !term
       ? clientChallans
-      : clientChallans.filter((c) =>
-          c.challanNumber.toString().includes(term) ||
-          (c.poNumber && c.poNumber.toLowerCase().includes(term)) ||
-          c.items?.some((item) => item.description?.toLowerCase().includes(term))
+      : clientChallans.filter(
+          (c) =>
+            c.challanNumber.toString().includes(term) ||
+            (c.poNumber && c.poNumber.toLowerCase().includes(term)) ||
+            c.items?.some((item) => item.description?.toLowerCase().includes(term)),
         );
     // Pin CHECKED challans to the top so a Sales-Order auto-selection (or a
     // manual tick) doesn't get lost among hundreds of pending DCs. Stable
     // sort preserves the existing DC#-descending order within each group.
     return [...base].sort(
-      (a, b) => (selectedIds.includes(b.id) ? 1 : 0) - (selectedIds.includes(a.id) ? 1 : 0)
+      (a, b) => (selectedIds.includes(b.id) ? 1 : 0) - (selectedIds.includes(a.id) ? 1 : 0),
     );
   }, [clientChallans, dcSearch, selectedIds]);
 
@@ -656,7 +723,11 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
   // refetch and prefill prices for the newly ticked challans.
   const handleSalesOrderPick = (id) => {
     setSalesOrderId(id ? String(id) : "");
-    if (!id) { setSoPickMsg(""); resetSalesOrderDetails(); return; }
+    if (!id) {
+      setSoPickMsg("");
+      resetSalesOrderDetails();
+      return;
+    }
     const so = salesOrders.find((o) => String(o.id) === String(id));
     if (!so) return;
     const soChallans = allChallans.filter((c) => c.salesOrderId === so.id);
@@ -667,16 +738,15 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
     // Prefill the bill's customer PO from the order (operator can still edit).
     if (so.customerPoNumber) setBillPoNumber(so.customerPoNumber);
     if (so.customerPoDate) setBillPoDate(String(so.customerPoDate).slice(0, 10));
-    setSoPickMsg(soChallans.length
-      ? `Selected ${soChallans.length} unbilled challan${soChallans.length !== 1 ? "s" : ""} from Sales Order #${so.salesOrderNumber}.`
-      : `Sales Order #${so.salesOrderNumber} has no unbilled challans — create a challan for it first, or tick challans manually below.`);
+    setSoPickMsg(
+      soChallans.length
+        ? `Selected ${soChallans.length} unbilled challan${soChallans.length !== 1 ? "s" : ""} from Sales Order #${so.salesOrderNumber}.`
+        : `Sales Order #${so.salesOrderNumber} has no unbilled challans — create a challan for it first, or tick challans manually below.`,
+    );
   };
 
-
   const toggleChallan = (id) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
   const selectAll = () => {
@@ -691,14 +761,17 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
 
   const selectedChallans = clientChallans.filter((c) => selectedIds.includes(c.id));
   const allItems = selectedChallans.flatMap((c) =>
-    c.items.map((item) => ({ ...item, challanNumber: c.challanNumber }))
+    c.items.map((item) => ({ ...item, challanNumber: c.challanNumber })),
   );
   // The lines as the "Already filed" step groups them by HS code.
   const filingLines = allItems.map((i) => ({
     itemTypeId: itemNewTypes[i.id] ? "new" : itemTypeIds[i.id] || null,
-    itemTypeName: itemNewTypes[i.id]?.name || itemTypes.find((t) => t.id === itemTypeIds[i.id])?.name,
+    itemTypeName:
+      itemNewTypes[i.id]?.name || itemTypes.find((t) => t.id === itemTypeIds[i.id])?.name,
     description: itemDescriptions[i.id] || i.description,
-    hsCode: itemHsCodes[i.id], quantity: i.quantity, uom: itemUoms[i.id] || i.unit,
+    hsCode: itemHsCodes[i.id],
+    quantity: i.quantity,
+    uom: itemUoms[i.id] || i.unit,
   }));
 
   // ── The rate the goods came in at ─────────────────────────────────────────
@@ -708,13 +781,22 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
   const [rateReason, setRateReason] = useState("");
   const pickedItemKey = allItems.map((i) => itemTypeIds[i.id] || "").join(",");
   const pickedItemIds = useMemo(
-    () => pickedItemKey.split(",").map(Number).filter((n) => n > 0),
+    () =>
+      pickedItemKey
+        .split(",")
+        .map(Number)
+        .filter((n) => n > 0),
     [pickedItemKey],
   );
-  const widenForRate = !outsideFbr && chosenScenario
-    && (chosenScenario.saleType || "").trim().toLowerCase() !== DEFAULT_SALE_TYPE.toLowerCase()
-    ? Number(chosenScenario.defaultRate) : null;
-  const rateCheck = useImportedTaxRates(companyId, outsideFbr ? [] : pickedItemIds, gstRate, { widenForRate });
+  const widenForRate =
+    !outsideFbr &&
+    chosenScenario &&
+    (chosenScenario.saleType || "").trim().toLowerCase() !== DEFAULT_SALE_TYPE.toLowerCase()
+      ? Number(chosenScenario.defaultRate)
+      : null;
+  const rateCheck = useImportedTaxRates(companyId, outsideFbr ? [] : pickedItemIds, gstRate, {
+    widenForRate,
+  });
 
   const filteredItemTypes = useMemo(() => {
     const forBook = itemTypesForBook(itemTypes, overlayOn, BOOK_BILL);
@@ -733,9 +815,10 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
     // scenario's rate are let in though they carry no sale type of their own.
     const onBill = new Set(pickedItemIds);
     return forBook.filter(
-      (it) => matchesScenarioSaleType(it, chosenScenario.saleType)
-        || onBill.has(Number(it.id))
-        || rateCheck.importedAtRate.has(Number(it.id)),
+      (it) =>
+        matchesScenarioSaleType(it, chosenScenario.saleType) ||
+        onBill.has(Number(it.id)) ||
+        rateCheck.importedAtRate.has(Number(it.id)),
     );
   }, [itemTypes, chosenScenario, overlayOn, pickedItemIds, rateCheck.importedAtRate, outsideFbr]);
 
@@ -804,7 +887,13 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
   useEffect(() => {
     const rows = selectedChallans.flatMap((c) => c.items || []);
     if (rows.length === 0) return;
-    const sType = {}, sNonInv = {}, sHs = {}, sSt = {}, sUom = {}, sFbrUom = {}, sAcct = {};
+    const sType = {},
+      sNonInv = {},
+      sHs = {},
+      sSt = {},
+      sUom = {},
+      sFbrUom = {},
+      sAcct = {};
     for (const it of rows) {
       const id = it.id;
       // A number (picked) or explicit null (cleared) means the operator owns
@@ -846,22 +935,25 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
   }, 0);
   // 3rd Schedule lines are taxed on MRP x Qty (Helpers/SalesTaxBase); every
   // other line on its value, so this is the subtotal on any other bill.
-  const taxBase = salesTaxBase(allItems.map((item) => ({
-    value: item.quantity * (parseFloat(itemPrices[item.id]) || 0),
-    retail: retailOf(item),
-    thirdSchedule: needsRetail,
-  })));
-  const gstAmount = Math.round(taxBase * gstRate / 100 * 100) / 100;
+  const taxBase = salesTaxBase(
+    allItems.map((item) => ({
+      value: item.quantity * (parseFloat(itemPrices[item.id]) || 0),
+      retail: retailOf(item),
+      thirdSchedule: needsRetail,
+    })),
+  );
+  const gstAmount = Math.round(((taxBase * gstRate) / 100) * 100) / 100;
   // Charged on the NET value of supply, the same base as sales tax.
   const furtherTaxAmount =
-    Math.round(subtotal * (parseFloat(furtherTaxRate) || 0) / 100 * 100) / 100;
+    Math.round(((subtotal * (parseFloat(furtherTaxRate) || 0)) / 100) * 100) / 100;
   const grandTotal = subtotal + gstAmount + furtherTaxAmount;
 
   // Withholding tax — rate-mode = % of the gross (subtotal + GST), rounded to
   // 2dp exactly like the backend (Math.round(x*100)/100). Fixed-amount mode =
   // the typed PKR value. Balance due the buyer pays = grandTotal − WHT.
   const computedWhtAmount = Math.round(grandTotal * (parseFloat(whtRate) || 0)) / 100;
-  const whtResolved = whtMode === "none" ? 0 : (whtMode === "rate" ? computedWhtAmount : (parseFloat(whtAmount) || 0));
+  const whtResolved =
+    whtMode === "none" ? 0 : whtMode === "rate" ? computedWhtAmount : parseFloat(whtAmount) || 0;
   const balanceDue = grandTotal - whtResolved;
   // Charged on the total INCLUDING sales tax, and ADDED to it -- the opposite of
   // withholding tax above, which is deducted. The server recomputes it from the
@@ -870,19 +962,25 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
   const advTaxResolved = advanceTaxAmount(grandTotal, advTaxOption?.rate);
   const totalWithAdvTax = grandTotal + advTaxResolved;
 
-  const allPricesValid = allItems.length > 0 && allItems.every((i) => itemPrices[i.id] && parseFloat(itemPrices[i.id]) > 0);
+  const allPricesValid =
+    allItems.length > 0 &&
+    allItems.every((i) => itemPrices[i.id] && parseFloat(itemPrices[i.id]) > 0);
   // Every line must be complete before the bill can be created: a classification
   // (Item Type OR Non-Inventory item), a non-empty description, qty > 0, and
   // unit price > 0. Gates the Create Bill button (disabled until all pass).
   // A brand-new item has nothing on hand; a hard-block company refuses that
   // sale on the server (never loosened), so the line says so before save.
-  const newItemStock = (i) => itemNewTypes[i.id]
-    ? lineStock({ pending: itemNewTypes[i.id], quantity: i.quantity, company }) : null;
+  const newItemStock = (i) =>
+    itemNewTypes[i.id]
+      ? lineStock({ pending: itemNewTypes[i.id], quantity: i.quantity, company })
+      : null;
   // Goods kept in stock by a hand filing never leave it, so they cannot run short.
-  const newItemBlocks = (i) => !!newItemStock(i)?.blocksSave && !keptCodes(manualFiling).has((itemHsCodes[i.id] || "").trim());
+  const newItemBlocks = (i) =>
+    !!newItemStock(i)?.blocksSave && !keptCodes(manualFiling).has((itemHsCodes[i.id] || "").trim());
   const handleNewItemPick = (item, pending) => {
     const id = item.id;
-    const prevAuto = itemNewTypes[id]?.name || autoDescription(itemTypes.find((t) => t.id === itemTypeIds[id]));
+    const prevAuto =
+      itemNewTypes[id]?.name || autoDescription(itemTypes.find((t) => t.id === itemTypeIds[id]));
     setItemNewTypes((p) => ({ ...p, [id]: pending }));
     setItemTypeIds((p) => ({ ...p, [id]: null }));
     setItemNonInvIds((p) => ({ ...p, [id]: null }));
@@ -891,36 +989,50 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
     setItemSaleTypes((p) => ({ ...p, [id]: pending.saleType || "" }));
     setItemFbrUomIds((p) => ({ ...p, [id]: pending.fbrUOMId || null }));
     if (pending.uom) setItemUoms((p) => ({ ...p, [id]: p[id] || pending.uom }));
-    setItemDescriptions((p) => ({ ...p, [id]: descriptionAfterPick(p[id] ?? item.description, prevAuto, pending) }));
+    setItemDescriptions((p) => ({
+      ...p,
+      [id]: descriptionAfterPick(p[id] ?? item.description, prevAuto, pending),
+    }));
   };
   const renameNewItem = (item, name) => {
     const id = item.id;
     const prev = itemNewTypes[id]?.name || "";
     setItemNewTypes((p) => ({ ...p, [id]: { ...p[id], name } }));
-    setItemDescriptions((p) => ({ ...p, [id]: descriptionAfterPick(p[id] ?? item.description, prev, { name }) }));
+    setItemDescriptions((p) => ({
+      ...p,
+      [id]: descriptionAfterPick(p[id] ?? item.description, prev, { name }),
+    }));
   };
   const clearNewItem = (id) => setItemNewTypes((p) => (p[id] ? { ...p, [id]: null } : p));
 
-  const allLinesComplete = allItems.length > 0 && allItems.every((i) => {
-    const hasPick = !!(itemTypeIds[i.id] || itemNonInvIds[i.id] || itemNewTypes[i.id]?.name?.trim());
-    if (newItemBlocks(i)) return false;
-    const desc = ((itemDescriptions[i.id] ?? i.description) || "").trim();
-    const qty = Number(i.quantity) || 0;
-    const price = parseFloat(itemPrices[i.id]) || 0;
-    const mrpOk = !needsRetail || (parseFloat(itemMrps[i.id]) || 0) > 0;
-    return hasPick && desc.length > 0 && qty > 0 && price > 0 && mrpOk;
-  });
+  const allLinesComplete =
+    allItems.length > 0 &&
+    allItems.every((i) => {
+      const hasPick = !!(
+        itemTypeIds[i.id] ||
+        itemNonInvIds[i.id] ||
+        itemNewTypes[i.id]?.name?.trim()
+      );
+      if (newItemBlocks(i)) return false;
+      const desc = ((itemDescriptions[i.id] ?? i.description) || "").trim();
+      const qty = Number(i.quantity) || 0;
+      const price = parseFloat(itemPrices[i.id]) || 0;
+      const mrpOk = !needsRetail || (parseFloat(itemMrps[i.id]) || 0) > 0;
+      return hasPick && desc.length > 0 && qty > 0 && price > 0 && mrpOk;
+    });
   // What a line still needs, in the words on screen -- the same test as
   // allLinesComplete above, spelt out for the footer checklist.
   const lineProblem = (i) => {
     const parts = [];
-    if (!(itemTypeIds[i.id] || itemNonInvIds[i.id] || itemNewTypes[i.id])) parts.push("pick an item type");
+    if (!(itemTypeIds[i.id] || itemNonInvIds[i.id] || itemNewTypes[i.id]))
+      parts.push("pick an item type");
     if (itemNewTypes[i.id] && !itemNewTypes[i.id].name?.trim()) parts.push("name the new item");
     if (newItemBlocks(i)) parts.push("the new item has no stock — record its stock first");
-    if (!(((itemDescriptions[i.id] ?? i.description) || "").trim())) parts.push("type a description");
+    if (!((itemDescriptions[i.id] ?? i.description) || "").trim()) parts.push("type a description");
     if (!((Number(i.quantity) || 0) > 0)) parts.push("the challan quantity is zero");
     if (!((parseFloat(itemPrices[i.id]) || 0) > 0)) parts.push("enter the Unit Price");
-    if (needsRetail && !((parseFloat(itemMrps[i.id]) || 0) > 0)) parts.push("enter the MRP (retail price per unit)");
+    if (needsRetail && !((parseFloat(itemMrps[i.id]) || 0) > 0))
+      parts.push("enter the MRP (retail price per unit)");
     return parts.join(", ");
   };
 
@@ -949,7 +1061,10 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
   // (this is a sales bill, so use the item's defaultSalePrice).
   const handleNonInvPick = (item, n) => {
     const id = item.id;
-    if (!n) { setItemNonInvIds((p) => ({ ...p, [id]: null })); return; }
+    if (!n) {
+      setItemNonInvIds((p) => ({ ...p, [id]: null }));
+      return;
+    }
     setItemNonInvIds((p) => ({ ...p, [id]: n.id }));
     setItemTypeIds((p) => ({ ...p, [id]: null }));
     clearNewItem(id);
@@ -960,7 +1075,10 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
     setItemSaleTypes((p) => ({ ...p, [id]: "" }));
     setItemFbrUomIds((p) => ({ ...p, [id]: null }));
     const prevAuto = autoDescription(itemTypes.find((t) => t.id === itemTypeIds[id]));
-    setItemDescriptions((p) => ({ ...p, [id]: descriptionAfterPick(p[id] ?? item.description, prevAuto, n) }));
+    setItemDescriptions((p) => ({
+      ...p,
+      [id]: descriptionAfterPick(p[id] ?? item.description, prevAuto, n),
+    }));
     const curUom = (itemUoms[id] ?? item.unit) || "";
     if (!curUom.trim()) setItemUoms((p) => ({ ...p, [id]: n.unitName || "" }));
     if ((!itemPrices[id] || Number(itemPrices[id]) === 0) && n.defaultSalePrice != null) {
@@ -975,27 +1093,37 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
     if (!selectedClientId) return setError("Select a client first.");
     if (selectedIds.length === 0) return setError("Select at least one challan.");
     if (!company || company.startingInvoiceNumber === 0)
-      return setError("Starting invoice number has not been set for this company. Please set it in the Companies page first.");
+      return setError(
+        "Starting invoice number has not been set for this company. Please set it in the Companies page first.",
+      );
 
     if (billNumberMode === "custom" && !billNumberOk)
       return setError("Enter a bill number that isn't already in use, or switch back to Auto.");
     if (manualFiling.on && !manualFiling.portalNumber.trim())
-      return setError("Enter the invoice number used on FBR's portal, or untick \"Already filed\".");
+      return setError('Enter the invoice number used on FBR\'s portal, or untick "Already filed".');
 
-    const missingPrices = allItems.filter((i) => !itemPrices[i.id] || parseFloat(itemPrices[i.id]) <= 0);
+    const missingPrices = allItems.filter(
+      (i) => !itemPrices[i.id] || parseFloat(itemPrices[i.id]) <= 0,
+    );
     if (missingPrices.length > 0) return setError("Enter unit price for all items.");
 
     // Every line on a bill must be classified — an Item Type OR a Non-Inventory item.
-    const missingPick = allItems.filter((i) => !itemTypeIds[i.id] && !itemNonInvIds[i.id] && !itemNewTypes[i.id]);
-    if (missingPick.length > 0) return setError("Every line must have an Item Type or Non-Inventory item selected.");
+    const missingPick = allItems.filter(
+      (i) => !itemTypeIds[i.id] && !itemNonInvIds[i.id] && !itemNewTypes[i.id],
+    );
+    if (missingPick.length > 0)
+      return setError("Every line must have an Item Type or Non-Inventory item selected.");
     if (allItems.some((i) => itemNewTypes[i.id] && !itemNewTypes[i.id].name?.trim()))
       return setError("Name every new item before saving.");
     if (allItems.some(newItemBlocks))
-      return setError("A new item has no stock and this company does not sell below zero. Record its stock first.");
+      return setError(
+        "A new item has no stock and this company does not sell below zero. Record its stock first.",
+      );
     if (rateCheck.enforced.length > 0 && !rateReason.trim())
       return setError(
         `Some goods came in at a different sales tax rate than the ${gstRate}% this bill charges. ` +
-        "Switch to the matching scenario, or give a reason for charging this rate.");
+          "Switch to the matching scenario, or give a reason for charging this rate.",
+      );
 
     setSaving(true);
     try {
@@ -1014,9 +1142,10 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
       // Prepend the chosen scenario tag to paymentTerms so FbrService's
       // auto-detector routes the submission to the right scenarioId. The
       // tag pattern is "[SNxxx]" — see FbrService.PostInvoiceAsync.
-      const paymentTermsToSave = !outsideFbr && scenarioCode
-        ? `[${scenarioCode}] ${paymentTerms || chosenScenario?.description || ""}`.trim()
-        : (paymentTerms || null);
+      const paymentTermsToSave =
+        !outsideFbr && scenarioCode
+          ? `[${scenarioCode}] ${paymentTerms || chosenScenario?.description || ""}`.trim()
+          : paymentTerms || null;
 
       const { data: created } = await createInvoice({
         date: new Date(invoiceDate).toISOString(),
@@ -1029,9 +1158,10 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
         invoiceNumber: billNumberPayload(billNumberMode, billNumber),
         // Withholding tax: rate-mode ships the %, fixed-amount mode ships null
         // rate + the typed amount. Backend recomputes/clamps the amount.
-        withholdingTaxRate: whtMode === "rate" ? (parseFloat(whtRate) || 0) : null,
+        withholdingTaxRate: whtMode === "rate" ? parseFloat(whtRate) || 0 : null,
         withholdingTaxAmount: whtResolved,
-        furtherTaxRate: !outsideFbr && parseFloat(furtherTaxRate) > 0 ? parseFloat(furtherTaxRate) : null,
+        furtherTaxRate:
+          !outsideFbr && parseFloat(furtherTaxRate) > 0 ? parseFloat(furtherTaxRate) : null,
         advanceTaxSection: advTaxOption?.section ?? null,
         advanceTaxFilerActive: advTaxOption ? advTaxOption.filerActive : null,
         paymentTerms: paymentTermsToSave,
@@ -1045,16 +1175,21 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
           unitPrice: parseFloat(itemPrices[item.id]),
           description: itemDescriptions[item.id] || item.description,
           // ItemType link (new) — when set, backend re-derives HS/UOM/SaleType from catalog
-          itemTypeId: itemNewTypes[item.id] ? null : (itemTypeIds[item.id] || null),
+          itemTypeId: itemNewTypes[item.id] ? null : itemTypeIds[item.id] || null,
           // A pending new item: made by the server in the invoice's transaction.
-          newItemType: itemNewTypes[item.id] ? {
-            placeholderId: itemNewTypes[item.id].placeholderId || null,
-            name: itemNewTypes[item.id].name.trim(),
-            hsCode: itemNewTypes[item.id].hsCode,
-            uom: itemUoms[item.id]?.trim() || item.unit || itemNewTypes[item.id].uom || null,
-            fbrUOMId: itemFbrUomIds[item.id] || itemNewTypes[item.id].fbrUOMId || null,
-            saleType: (chosenScenario ? chosenScenario.saleType : itemSaleTypes[item.id]?.trim()) || itemNewTypes[item.id].saleType || null,
-          } : null,
+          newItemType: itemNewTypes[item.id]
+            ? {
+                placeholderId: itemNewTypes[item.id].placeholderId || null,
+                name: itemNewTypes[item.id].name.trim(),
+                hsCode: itemNewTypes[item.id].hsCode,
+                uom: itemUoms[item.id]?.trim() || item.unit || itemNewTypes[item.id].uom || null,
+                fbrUOMId: itemFbrUomIds[item.id] || itemNewTypes[item.id].fbrUOMId || null,
+                saleType:
+                  (chosenScenario ? chosenScenario.saleType : itemSaleTypes[item.id]?.trim()) ||
+                  itemNewTypes[item.id].saleType ||
+                  null,
+              }
+            : null,
           // Non-Inventory line (Freight / Discount / …) — mutually exclusive with itemTypeId.
           nonInventoryItemId: itemNonInvIds[item.id] || null,
           // Per-line GL income account (auto-filled from the item type's overlay,
@@ -1070,9 +1205,9 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
           // select is only consulted in auto-detect (no scenario) mode.
           saleType: chosenScenario
             ? chosenScenario.saleType
-            : (itemSaleTypes[item.id]?.trim() || null),
+            : itemSaleTypes[item.id]?.trim() || null,
           // 3rd Schedule: MRP x Qty, which the tax is charged on and FBR is sent.
-          fixedNotifiedValueOrRetailPrice: needsRetail ? (retailOf(item) || null) : null,
+          fixedNotifiedValueOrRetailPrice: needsRetail ? retailOf(item) || null : null,
         })),
         poDateUpdates,
         manualFbrFiling: showFiling ? manualFilingPayload(manualFiling, filingLines) : null,
@@ -1101,7 +1236,7 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
             // Same scenario-wins precedence as the submit payload above.
             saleType: chosenScenario
               ? chosenScenario.saleType
-              : (itemSaleTypes[item.id]?.trim() || null),
+              : itemSaleTypes[item.id]?.trim() || null,
             uom: itemUoms[item.id]?.trim() || item.unit || null,
             fbrUOMId: itemFbrUomIds[item.id] || null,
           }).catch(() => {});
@@ -1112,7 +1247,9 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
       // the bill is already saved.
       try {
         if (created?.id) await attachmentRef.current?.flush(created.id);
-      } catch { /* attachments are best-effort */ }
+      } catch {
+        /* attachments are best-effort */
+      }
 
       onSaved(created);
     } catch (err) {
@@ -1125,9 +1262,9 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
   // Clients that have at least one billable challan. The buyer picked via
   // the Sales-Order shortcut stays visible even with zero — the operator
   // must SEE the buyer land; the picker hint explains what's missing.
-  const clientsWithChallans = clients.filter((cl) =>
-    allChallans.some((ch) => ch.clientId === cl.id)
-    || String(cl.id) === String(selectedClientId)
+  const clientsWithChallans = clients.filter(
+    (cl) =>
+      allChallans.some((ch) => ch.clientId === cl.id) || String(cl.id) === String(selectedClientId),
   );
 
   // Apply the scenario's buyer-kind filter on top of the with-challan
@@ -1145,9 +1282,13 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
       if (!chosenScenario) return clientsWithChallans;
       const k = chosenScenario.meta.buyerKind;
       if (k === "b2b-registered")
-        return clientsWithChallans.filter((c) => (c.registrationType || "").toLowerCase() === "registered");
+        return clientsWithChallans.filter(
+          (c) => (c.registrationType || "").toLowerCase() === "registered",
+        );
       if (k === "b2b-unregistered" || k === "walk-in")
-        return clientsWithChallans.filter((c) => (c.registrationType || "").toLowerCase() !== "registered");
+        return clientsWithChallans.filter(
+          (c) => (c.registrationType || "").toLowerCase() !== "registered",
+        );
       return clientsWithChallans;
     })();
     if (selectedClientId && !base.some((c) => String(c.id) === String(selectedClientId))) {
@@ -1191,7 +1332,10 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
   // Account labels for the per-line Account (GL) column: the resolved company
   // default (named, shown when a line carries no explicit account) + a helper
   // naming a non-inventory line's own mapped sale account.
-  const defaultSaleAccountLabel = defaultAccountPlaceholder(accounts, company?.defaultSalesAccountId);
+  const defaultSaleAccountLabel = defaultAccountPlaceholder(
+    accounts,
+    company?.defaultSalesAccountId,
+  );
   const nonInvSaleAccountLabel = (nonInvId) => {
     const n = nonInvItems.find((x) => String(x.id) === String(nonInvId));
     return n?.saleAccountName ? `→ ${n.saleAccountName}` : "→ Suspense";
@@ -1202,55 +1346,98 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
   // lists what is left -- each item a link to its step or line.
   const selectedClient = clients.find((c) => String(c.id) === String(selectedClientId)) || null;
   const buyerRegistered = selectedClient
-    ? (selectedClient.registrationType || "").toLowerCase() === "registered" : null;
-  const detailsVisible = (chosenScenario || !fbrEnabled) && !!selectedClientId && company?.startingInvoiceNumber > 0;
+    ? (selectedClient.registrationType || "").toLowerCase() === "registered"
+    : null;
+  const detailsVisible =
+    (chosenScenario || !fbrEnabled) && !!selectedClientId && company?.startingInvoiceNumber > 0;
   const checklist = billChecklist({
     needsScenario: fbrEnabled,
     hasScenario: !!chosenScenario,
     hasBuyer: !!selectedClientId,
     billNumberOk: !(billNumberMode === "custom" && !billNumberOk),
-    rateBlock: rateBlocked ? rateBlockText({ suggestion: rateSuggestion, splitNeeded: rateSplitNeeded }) : null,
+    rateBlock: rateBlocked
+      ? rateBlockText({ suggestion: rateSuggestion, splitNeeded: rateSplitNeeded })
+      : null,
     lines: detailsVisible
-      ? allItems.map((it, i) => ({ key: it.id, n: i + 1, problem: lineProblem(it) })).filter((l) => l.problem)
+      ? allItems
+          .map((it, i) => ({ key: it.id, n: i + 1, problem: lineProblem(it) }))
+          .filter((l) => l.problem)
       : [],
     extra: [
       ...(company && company.startingInvoiceNumber === 0
-        ? [{ key: "startno", label: "Set this company's starting bill number (Companies page)", target: BILL_ANCHORS.buyer }] : []),
+        ? [
+            {
+              key: "startno",
+              label: "Set this company's starting bill number (Companies page)",
+              target: BILL_ANCHORS.buyer,
+            },
+          ]
+        : []),
       ...(detailsVisible && selectedIds.length === 0
-        ? [{ key: "challans", label: "Tick the challans to bill", target: BILL_ANCHORS.challans }] : []),
+        ? [{ key: "challans", label: "Tick the challans to bill", target: BILL_ANCHORS.challans }]
+        : []),
     ],
   });
   const totalsRows = billTotalsRows({
-    subtotal, gstRate, gstAmount, taxBase, scenarioCode: chosenScenario?.code || null,
-    furtherTaxRate, furtherTaxAmount, buyerRegistered, outsideFbr, grandTotal,
-    withholdingAmount: whtResolved, withholdingRate: whtMode === "rate" ? whtRate : null, balanceDue,
-    advanceTaxAmount: advTaxResolved, advanceTaxSection: advTaxOption?.section,
-    advanceTaxRate: advTaxOption?.rate, totalWithAdvance: totalWithAdvTax,
-  }).map((r) => (r.key === "gst" && outsideFbr ? { ...r, label: `${taxLabel(taxTreatment)} (${gstRate}%)`, note: "Not sent to FBR" } : r));
+    subtotal,
+    gstRate,
+    gstAmount,
+    taxBase,
+    scenarioCode: chosenScenario?.code || null,
+    furtherTaxRate,
+    furtherTaxAmount,
+    buyerRegistered,
+    outsideFbr,
+    grandTotal,
+    withholdingAmount: whtResolved,
+    withholdingRate: whtMode === "rate" ? whtRate : null,
+    balanceDue,
+    advanceTaxAmount: advTaxResolved,
+    advanceTaxSection: advTaxOption?.section,
+    advanceTaxRate: advTaxOption?.rate,
+    totalWithAdvance: totalWithAdvTax,
+  }).map((r) =>
+    r.key === "gst" && outsideFbr
+      ? { ...r, label: `${taxLabel(taxTreatment)} (${gstRate}%)`, note: "Not sent to FBR" }
+      : r,
+  );
   // Without FBR there is no scenario step, so every later step moves up one.
   const stepNo = (k) => k - (fbrEnabled && !outsideFbr ? 0 : 1);
-  const money = (n) => `Rs. ${Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const money = (n) =>
+    `Rs. ${Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   // Backdrop click is a no-op — bills can hold a lot of typed data and
   // a stray click shouldn't wipe it. Dismiss via X or Cancel.
   return (
     <div style={formStyles.backdrop}>
-      <div style={{ ...formStyles.modal, maxWidth: `${modalSizes.xxl}px`, cursor: "default" }} onClick={(e) => e.stopPropagation()}>
+      <div
+        style={{ ...formStyles.modal, maxWidth: `${modalSizes.xxl}px`, cursor: "default" }}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div style={formStyles.header}>
           <div style={{ minWidth: 0 }}>
             <h5 style={formStyles.title}>New invoice — from delivery challans</h5>
             <div style={styles.headerSub}>
-              Invoice goods already delivered: choose the buyer, tick their challans, then price each line. Each step turns green when it is complete.
+              Invoice goods already delivered: choose the buyer, tick their challans, then price
+              each line. Each step turns green when it is complete.
             </div>
           </div>
-          <button style={formStyles.closeButton} onClick={onClose}>&times;</button>
+          <button style={formStyles.closeButton} onClick={onClose}>
+            &times;
+          </button>
         </div>
         <form onSubmit={handleSubmit} style={formShell}>
           <div style={{ ...formStyles.body, ...formBodyFill }}>
-            {error && <div ref={errorRef} style={styles.errorAlert}>{error}</div>}
+            {error && (
+              <div ref={errorRef} style={styles.errorAlert}>
+                {error}
+              </div>
+            )}
 
             {loading ? (
-              <div style={{ textAlign: "center", padding: "2rem", color: colors.textSecondary }}>Loading...</div>
+              <div style={{ textAlign: "center", padding: "2rem", color: colors.textSecondary }}>
+                Loading...
+              </div>
             ) : (
               <>
                 {/* Optional "start from a Sales Order" (both FBR modes) —
@@ -1259,11 +1446,15 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
                     details. */}
                 <div style={{ marginBottom: "1rem" }}>
                   <label style={styles.label}>
-                    Sales Order <span style={{ fontWeight: 400, color: colors.textSecondary }}>(optional — fills the buyer and selects its challans)</span>
+                    Sales Order{" "}
+                    <span style={{ fontWeight: 400, color: colors.textSecondary }}>
+                      (optional — fills the buyer and selects its challans)
+                    </span>
                   </label>
                   {salesOrderOptions.length === 0 ? (
                     <p style={{ color: colors.textSecondary, fontSize: "0.82rem", margin: 0 }}>
-                      No sales orders with unbilled challans{divisionId ? " in this division" : ""} — pick a buyer and challans below.
+                      No sales orders with unbilled challans{divisionId ? " in this division" : ""}{" "}
+                      — pick a buyer and challans below.
                     </p>
                   ) : (
                     <SearchableSelect
@@ -1275,7 +1466,18 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
                       placeholder="— Start from a sales order —"
                     />
                   )}
-                  {soPickMsg && <div style={{ fontSize: "0.78rem", color: colors.teal, fontWeight: 600, marginTop: 4 }}>{soPickMsg}</div>}
+                  {soPickMsg && (
+                    <div
+                      style={{
+                        fontSize: "0.78rem",
+                        color: colors.teal,
+                        fontWeight: 600,
+                        marginTop: 4,
+                      }}
+                    >
+                      {soPickMsg}
+                    </div>
+                  )}
                 </div>
 
                 {/* Step 1 — Pick FBR scenario. Collapsed by default —
@@ -1283,7 +1485,14 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
                     scenario and can expand to switch. Auto-collapses on
                     pick so the form scrolls back into Buyer / Items.
                     Same UX as StandaloneInvoiceForm. */}
-                <BillTaxTreatmentField enabled={!!company?.allowNonFbrBills} value={taxTreatment} onChange={changeTaxTreatment} rate={gstRate} onRateChange={setGstRate} disabled={saving} />
+                <BillTaxTreatmentField
+                  enabled={!!company?.allowNonFbrBills}
+                  value={taxTreatment}
+                  onChange={changeTaxTreatment}
+                  rate={gstRate}
+                  onRateChange={setGstRate}
+                  disabled={saving}
+                />
                 {fbrEnabled && !outsideFbr && (
                   <BillStep
                     id={BILL_ANCHORS.scenario}
@@ -1293,43 +1502,64 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
                     open={scenarioPickerOpen}
                     onToggle={() => setScenarioPickerOpen((v) => !v)}
                     help="The scenario tells FBR what kind of sale this is, and fixes the sale type and GST rate of every line. Goods imported at 25% switch it to SN024 by themselves, so open this only to choose differently."
-                    notice={scenarioFollow.source === "goods" && chosenScenario ? (
-                      <div style={{ ...styles.scenarioAutoNote, margin: 0 }}>
-                        <MdInfo size={15} style={{ flexShrink: 0, marginTop: 1 }} />
-                        <span>
-                          Set to <strong>{chosenScenario.code} ({chosenScenario.defaultRate}%)</strong> because these
-                          goods came in at {chosenScenario.defaultRate}%. Goods at another rate go on a separate
-                          bill. Press <strong>Change</strong> if this sale is different.
+                    notice={
+                      scenarioFollow.source === "goods" && chosenScenario ? (
+                        <div style={{ ...styles.scenarioAutoNote, margin: 0 }}>
+                          <MdInfo size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+                          <span>
+                            Set to{" "}
+                            <strong>
+                              {chosenScenario.code} ({chosenScenario.defaultRate}%)
+                            </strong>{" "}
+                            because these goods came in at {chosenScenario.defaultRate}%. Goods at
+                            another rate go on a separate bill. Press <strong>Change</strong> if
+                            this sale is different.
+                          </span>
+                        </div>
+                      ) : null
+                    }
+                    summary={
+                      chosenScenario ? (
+                        <>
+                          <span style={styles.scenarioCollapseCode}>{chosenScenario.code}</span>
+                          <span>·</span>
+                          <span>{chosenScenario.saleType}</span>
+                          <span>·</span>
+                          <span>{chosenScenario.defaultRate}% GST</span>
+                          {chosenScenario.meta.buyerKind === "b2b-registered" && (
+                            <span style={{ ...styles.scenarioBadge, ...styles.badgeBlue }}>
+                              Registered
+                            </span>
+                          )}
+                          {chosenScenario.meta.buyerKind === "b2b-unregistered" && (
+                            <span style={{ ...styles.scenarioBadge, ...styles.badgeOrange }}>
+                              Unregistered
+                            </span>
+                          )}
+                          {chosenScenario.meta.buyerKind === "walk-in" && (
+                            <span style={{ ...styles.scenarioBadge, ...styles.badgePurple }}>
+                              Walk-in
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span style={styles.scenarioCollapseSummaryMuted}>
+                          Pick an FBR scenario to start
                         </span>
-                      </div>
-                    ) : null}
-                    summary={chosenScenario ? (
-                      <>
-                        <span style={styles.scenarioCollapseCode}>{chosenScenario.code}</span>
-                        <span>·</span>
-                        <span>{chosenScenario.saleType}</span>
-                        <span>·</span>
-                        <span>{chosenScenario.defaultRate}% GST</span>
-                        {chosenScenario.meta.buyerKind === "b2b-registered" && <span style={{ ...styles.scenarioBadge, ...styles.badgeBlue }}>Registered</span>}
-                        {chosenScenario.meta.buyerKind === "b2b-unregistered" && <span style={{ ...styles.scenarioBadge, ...styles.badgeOrange }}>Unregistered</span>}
-                        {chosenScenario.meta.buyerKind === "walk-in" && <span style={{ ...styles.scenarioBadge, ...styles.badgePurple }}>Walk-in</span>}
-                      </>
-                    ) : (
-                      <span style={styles.scenarioCollapseSummaryMuted}>
-                        Pick an FBR scenario to start
-                      </span>
-                    )}
+                      )
+                    }
                   >
                     <div>
                       <p style={styles.stepHint}>
-                        Each scenario locks the Sale Type, GST rate, and buyer type.
-                        Only the scenarios applicable to your company's profile
-                        ({company?.fbrBusinessActivity || "—"} · {company?.fbrSector || "—"}) are listed.
+                        Each scenario locks the Sale Type, GST rate, and buyer type. Only the
+                        scenarios applicable to your company's profile (
+                        {company?.fbrBusinessActivity || "—"} · {company?.fbrSector || "—"}) are
+                        listed.
                       </p>
                       {enrichedScenarios.length === 0 ? (
                         <div style={styles.warnAlert}>
-                          <MdInfo size={16} /> No FBR scenarios available. Configure Business Activity
-                          and Sector on the Company before creating a bill.
+                          <MdInfo size={16} /> No FBR scenarios available. Configure Business
+                          Activity and Sector on the Company before creating a bill.
                         </div>
                       ) : (
                         <div style={styles.scenarioGrid}>
@@ -1357,9 +1587,25 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
                                 <div style={styles.scenarioSaleType}>{s.saleType}</div>
                                 <div style={styles.scenarioRate}>{s.defaultRate}% GST</div>
                                 <div style={styles.scenarioBadges}>
-                                  {s.meta.buyerKind === "b2b-registered" && <span style={{ ...styles.scenarioBadge, ...styles.badgeBlue }}>Registered buyer</span>}
-                                  {s.meta.buyerKind === "b2b-unregistered" && <span style={{ ...styles.scenarioBadge, ...styles.badgeOrange }}>Unregistered buyer</span>}
-                                  {s.meta.buyerKind === "walk-in" && <span style={{ ...styles.scenarioBadge, ...styles.badgePurple }}>Walk-in retail</span>}
+                                  {s.meta.buyerKind === "b2b-registered" && (
+                                    <span style={{ ...styles.scenarioBadge, ...styles.badgeBlue }}>
+                                      Registered buyer
+                                    </span>
+                                  )}
+                                  {s.meta.buyerKind === "b2b-unregistered" && (
+                                    <span
+                                      style={{ ...styles.scenarioBadge, ...styles.badgeOrange }}
+                                    >
+                                      Unregistered buyer
+                                    </span>
+                                  )}
+                                  {s.meta.buyerKind === "walk-in" && (
+                                    <span
+                                      style={{ ...styles.scenarioBadge, ...styles.badgePurple }}
+                                    >
+                                      Walk-in retail
+                                    </span>
+                                  )}
                                 </div>
                               </button>
                             );
@@ -1373,605 +1619,1041 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
                 {/* Step 2 — Pick a client. Collapsible — expanded by
                     default. Filtered by scenario.buyerKind + "has at least
                     one pending challan". Inline "+ New Buyer" button. */}
-                {(chosenScenario || !fbrEnabled) && (() => {
-                  const selectedBuyer = clientsForScenario.find((c) => String(c.id) === String(selectedClientId));
-                  const pendingCount = selectedBuyer ? allChallans.filter((ch) => ch.clientId === selectedBuyer.id).length : 0;
-                  return (
-                    <BillStep
-                      id={BILL_ANCHORS.buyer}
-                      n={stepNo(2)}
-                      title={chosenScenario?.meta.buyerKind === "walk-in" ? "Walk-in Buyer" : "Buyer"}
-                      status={selectedBuyer ? (company && company.startingInvoiceNumber === 0 ? "warn" : "done") : "todo"}
-                      open={buyerOpen}
-                      onToggle={() => setBuyerOpen((v) => !v)}
-                      help={outsideFbr ? "Pick the customer. Only buyers with challans waiting to be billed are listed; outside FBR no further tax is charged."
-                        : "Pick the customer. Only buyers with challans waiting to be billed, and that fit the scenario, are listed. An unregistered buyer is also charged 4% further tax."}
-                      summary={selectedBuyer ? (
-                        <>
-                          <span style={{ fontWeight: 600 }}>{selectedBuyer.name}</span>
-                          <span style={styles.scenarioCollapseMeta}>· {pendingCount} pending DC{pendingCount !== 1 ? "s" : ""}</span>
-                          {selectedBuyer.registrationType && (
-                            <span style={{
-                              ...styles.scenarioBadge,
-                              ...((selectedBuyer.registrationType || "").toLowerCase() === "registered" ? styles.badgeBlue : styles.badgeOrange),
-                            }}>
-                              {selectedBuyer.registrationType}
-                            </span>
-                          )}
-                        </>
-                      ) : (
-                        <span style={styles.scenarioCollapseSummaryMuted}>Choose a buyer</span>
-                      )}
-                    >
-                          <div style={styles.inlineRow}>
-                            {clientsForScenario.length === 0 ? (
-                              <div style={{ ...styles.warnAlert, flex: 1 }}>
-                                <MdInfo size={16} />
-                                No matching{" "}
-                                {chosenScenario?.meta.buyerKind === "b2b-registered" ? "Registered"
-                                  : chosenScenario?.meta.buyerKind === "b2b-unregistered" ? "Unregistered"
-                                  : chosenScenario?.meta.buyerKind === "walk-in" ? "Unregistered (Walk-in)" : ""}{" "}
-                                clients with pending challans.
-                                {canCreateClient ? " Add a buyer below." : " Switch scenarios or ask an admin to add one."}
-                              </div>
-                            ) : (
-                              <div style={{ flex: 1 }}>
-                                <SearchableSelect
-                                  items={clientsForScenario.map((cl) => {
-                                    const count = allChallans.filter((ch) => ch.clientId === cl.id).length;
-                                    return { ...cl, _label: `${cl.name} (${count} pending DC${count !== 1 ? "s" : ""})` };
-                                  })}
-                                  value={selectedClientId}
-                                  onChange={(id) => handleClientChange({ target: { value: id ? String(id) : "" } })}
-                                  labelKey="_label"
-                                  searchKeys={["name", "ntn"]}
-                                  placeholder="— Choose a buyer —"
-                                />
-                              </div>
-                            )}
-                            {canCreateClient ? (
-                              <button
-                                type="button"
-                                style={styles.inlineAddBtn}
-                                onClick={() => setShowAddClient(true)}
-                                title="Create a new buyer without leaving this form"
-                              >
-                                <MdPersonAdd size={14} /> New Buyer
-                              </button>
-                            ) : (
-                              <PermissionLackedHint perm="clients.manage.create" what="add a new buyer" />
-                            )}
-                          </div>
-                          {company && company.startingInvoiceNumber === 0 && (
-                            <div style={{ ...styles.errorAlert, marginTop: "0.5rem", marginBottom: 0 }}>
-                              Starting bill number not set for this company. Please configure it in the Companies page.
+                {(chosenScenario || !fbrEnabled) &&
+                  (() => {
+                    const selectedBuyer = clientsForScenario.find(
+                      (c) => String(c.id) === String(selectedClientId),
+                    );
+                    const pendingCount = selectedBuyer
+                      ? allChallans.filter((ch) => ch.clientId === selectedBuyer.id).length
+                      : 0;
+                    return (
+                      <BillStep
+                        id={BILL_ANCHORS.buyer}
+                        n={stepNo(2)}
+                        title={
+                          chosenScenario?.meta.buyerKind === "walk-in" ? "Walk-in Buyer" : "Buyer"
+                        }
+                        status={
+                          selectedBuyer
+                            ? company && company.startingInvoiceNumber === 0
+                              ? "warn"
+                              : "done"
+                            : "todo"
+                        }
+                        open={buyerOpen}
+                        onToggle={() => setBuyerOpen((v) => !v)}
+                        help={
+                          outsideFbr
+                            ? "Pick the customer. Only buyers with challans waiting to be billed are listed; outside FBR no further tax is charged."
+                            : "Pick the customer. Only buyers with challans waiting to be billed, and that fit the scenario, are listed. An unregistered buyer is also charged 4% further tax."
+                        }
+                        summary={
+                          selectedBuyer ? (
+                            <>
+                              <span style={{ fontWeight: 600 }}>{selectedBuyer.name}</span>
+                              <span style={styles.scenarioCollapseMeta}>
+                                · {pendingCount} pending DC{pendingCount !== 1 ? "s" : ""}
+                              </span>
+                              {selectedBuyer.registrationType && (
+                                <span
+                                  style={{
+                                    ...styles.scenarioBadge,
+                                    ...((selectedBuyer.registrationType || "").toLowerCase() ===
+                                    "registered"
+                                      ? styles.badgeBlue
+                                      : styles.badgeOrange),
+                                  }}
+                                >
+                                  {selectedBuyer.registrationType}
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            <span style={styles.scenarioCollapseSummaryMuted}>Choose a buyer</span>
+                          )
+                        }
+                      >
+                        <div style={styles.inlineRow}>
+                          {clientsForScenario.length === 0 ? (
+                            <div style={{ ...styles.warnAlert, flex: 1 }}>
+                              <MdInfo size={16} />
+                              No matching{" "}
+                              {chosenScenario?.meta.buyerKind === "b2b-registered"
+                                ? "Registered"
+                                : chosenScenario?.meta.buyerKind === "b2b-unregistered"
+                                  ? "Unregistered"
+                                  : chosenScenario?.meta.buyerKind === "walk-in"
+                                    ? "Unregistered (Walk-in)"
+                                    : ""}{" "}
+                              clients with pending challans.
+                              {canCreateClient
+                                ? " Add a buyer below."
+                                : " Switch scenarios or ask an admin to add one."}
+                            </div>
+                          ) : (
+                            <div style={{ flex: 1 }}>
+                              <SearchableSelect
+                                items={clientsForScenario.map((cl) => {
+                                  const count = allChallans.filter(
+                                    (ch) => ch.clientId === cl.id,
+                                  ).length;
+                                  return {
+                                    ...cl,
+                                    _label: `${cl.name} (${count} pending DC${count !== 1 ? "s" : ""})`,
+                                  };
+                                })}
+                                value={selectedClientId}
+                                onChange={(id) =>
+                                  handleClientChange({ target: { value: id ? String(id) : "" } })
+                                }
+                                labelKey="_label"
+                                searchKeys={["name", "ntn"]}
+                                placeholder="— Choose a buyer —"
+                              />
                             </div>
                           )}
-                    </BillStep>
-                  );
-                })()}
+                          {canCreateClient ? (
+                            <button
+                              type="button"
+                              style={styles.inlineAddBtn}
+                              onClick={() => setShowAddClient(true)}
+                              title="Create a new buyer without leaving this form"
+                            >
+                              <MdPersonAdd size={14} /> New Buyer
+                            </button>
+                          ) : (
+                            <PermissionLackedHint
+                              perm="clients.manage.create"
+                              what="add a new buyer"
+                            />
+                          )}
+                        </div>
+                        {company && company.startingInvoiceNumber === 0 && (
+                          <div
+                            style={{ ...styles.errorAlert, marginTop: "0.5rem", marginBottom: 0 }}
+                          >
+                            Starting bill number not set for this company. Please configure it in
+                            the Companies page.
+                          </div>
+                        )}
+                      </BillStep>
+                    );
+                  })()}
 
                 {/* Steps 3-6 wait for the scenario and the buyer. They show,
                     folded, so the operator can see the whole road ahead. */}
-                {!detailsVisible && [["details", 3, "Invoice details"], ["challans", 4, "Challans to invoice"], ["items", 5, "Items"], ["taxes", 6, "Taxes & Total"]].map(([k, n, t]) => (
-                  <BillStep
-                    key={k}
-                    id={BILL_ANCHORS[k]}
-                    n={stepNo(n)}
-                    title={t}
-                    status="todo"
-                    summary={<span style={styles.scenarioCollapseSummaryMuted}>
-                      {fbrEnabled && !chosenScenario ? "Opens once a scenario is chosen" : "Opens when the buyer is chosen"}
-                    </span>}
-                  />
-                ))}
+                {!detailsVisible &&
+                  [
+                    ["details", 3, "Invoice details"],
+                    ["challans", 4, "Challans to invoice"],
+                    ["items", 5, "Items"],
+                    ["taxes", 6, "Taxes & Total"],
+                  ].map(([k, n, t]) => (
+                    <BillStep
+                      key={k}
+                      id={BILL_ANCHORS[k]}
+                      n={stepNo(n)}
+                      title={t}
+                      status="todo"
+                      summary={
+                        <span style={styles.scenarioCollapseSummaryMuted}>
+                          {fbrEnabled && !chosenScenario
+                            ? "Opens once a scenario is chosen"
+                            : "Opens when the buyer is chosen"}
+                        </span>
+                      }
+                    />
+                  ))}
 
                 {/* Step 3 — Bill details (collapsible inputs row) +
                     DC selection + items. Same UX as StandaloneInvoiceForm:
                     the inputs row is collapsible (default open) so the
                     operator can free vertical space for the items grid. */}
-                {(chosenScenario || !fbrEnabled) && selectedClientId && company?.startingInvoiceNumber > 0 && (
-                  <>
-                    <BillStep
-                      id={BILL_ANCHORS.details}
-                      n={stepNo(3)}
-                      title="Invoice details"
-                      status={billNumberMode === "custom" && !billNumberOk ? "warn" : "done"}
-                      open={billHeaderOpen}
-                      onToggle={() => setBillHeaderOpen((v) => !v)}
-                      toggleLabel={billHeaderOpen ? "Hide" : "Edit"}
-                      help="The next bill number and today's date are already filled in. Change them only when this bill needs something different."
-                      summary={(
-                        <>
-                          <span>{billNumberMode === "custom" ? `#${billNumber || "—"}` : "Auto #"}</span>
-                          <span>·</span>
-                          <span>{invoiceDate || "—"}</span>
-                          <span>·</span>
-                          <span>{gstRate}% {outsideFbr ? taxLabel(taxTreatment) : "GST"}</span>
-                          <span>·</span>
-                          <span>{documentType === 4 ? "Sale Invoice" : documentType === 9 ? "Debit Note" : documentType === 10 ? "Credit Note" : "—"}</span>
-                          {paymentMode && <><span>·</span><span>{paymentMode}</span></>}
-                        </>
-                      )}
-                    >
-                          <div style={styles.fieldGrid}>
-                            <div style={{ flex: 1, minWidth: 180 }}>
-                              <BillNumberField
-                                companyId={companyId}
-                                divisionId={divisionId}
-                                mode={billNumberMode}
-                                onModeChange={setBillNumberMode}
-                                number={billNumber}
-                                onNumberChange={setBillNumber}
-                                onValidityChange={setBillNumberOk}
-                                disabled={saving}
-                              />
-                            </div>
-                            <DivisionSelect companyId={companyId} value={divisionId} onChange={setDivisionId} mode="select" label={<>Division <span style={{ fontWeight: 400 }}>(optional)</span></>} labelStyle={styles.label} style={styles.input} wrapStyle={{ flex: 1, minWidth: 140 }} />
-                            <div style={{ flex: 1, minWidth: 140 }}>
-                              <label style={styles.label}>Invoice date</label>
-                              <input type="date" style={styles.input} value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} />
-                            </div>
-                            <div style={{ flex: 1, minWidth: 140 }}>
-                              <label style={styles.label}>Payment Terms</label>
-                              <input type="text" style={styles.input} value={paymentTerms} onChange={(e) => setPaymentTerms(e.target.value)} placeholder="Optional" />
-                            </div>
-                            <div style={{ flex: 1, minWidth: 140 }}>
-                              <label style={styles.label}>
-                                Document Type <span style={styles.optionalTag}>FBR</span>
-                              </label>
-                              <input
-                                type="text"
-                                style={{ ...styles.input, backgroundColor: colors.infoTint, cursor: "not-allowed" }}
-                                value="Sale Invoice"
-                                readOnly
-                                title="This screen creates Sale Invoices only. Credit / Debit Notes will get their own dedicated screens."
-                              />
-                            </div>
-                            <div style={{ flex: 1, minWidth: 140 }}>
-                              <label style={styles.label}>
-                                Payment Mode <span style={styles.optionalTag}>FBR</span>
-                              </label>
-                              <select
-                                style={styles.input}
-                                value={paymentMode}
-                                onChange={(e) => setPaymentMode(e.target.value)}
-                              >
-                                <option value="">— optional —</option>
-                                <option>Cash</option>
-                                <option>Credit</option>
-                                <option>Bank Transfer</option>
-                                <option>Cheque</option>
-                                <option>Online</option>
-                              </select>
+                {(chosenScenario || !fbrEnabled) &&
+                  selectedClientId &&
+                  company?.startingInvoiceNumber > 0 && (
+                    <>
+                      <BillStep
+                        id={BILL_ANCHORS.details}
+                        n={stepNo(3)}
+                        title="Invoice details"
+                        status={billNumberMode === "custom" && !billNumberOk ? "warn" : "done"}
+                        open={billHeaderOpen}
+                        onToggle={() => setBillHeaderOpen((v) => !v)}
+                        toggleLabel={billHeaderOpen ? "Hide" : "Edit"}
+                        help="The next bill number and today's date are already filled in. Change them only when this bill needs something different."
+                        summary={
+                          <>
+                            <span>
+                              {billNumberMode === "custom" ? `#${billNumber || "—"}` : "Auto #"}
+                            </span>
+                            <span>·</span>
+                            <span>{invoiceDate || "—"}</span>
+                            <span>·</span>
+                            <span>
+                              {gstRate}% {outsideFbr ? taxLabel(taxTreatment) : "GST"}
+                            </span>
+                            <span>·</span>
+                            <span>
+                              {documentType === 4
+                                ? "Sale Invoice"
+                                : documentType === 9
+                                  ? "Debit Note"
+                                  : documentType === 10
+                                    ? "Credit Note"
+                                    : "—"}
+                            </span>
+                            {paymentMode && (
+                              <>
+                                <span>·</span>
+                                <span>{paymentMode}</span>
+                              </>
+                            )}
+                          </>
+                        }
+                      >
+                        <div style={styles.fieldGrid}>
+                          <div style={{ flex: 1, minWidth: 180 }}>
+                            <BillNumberField
+                              companyId={companyId}
+                              divisionId={divisionId}
+                              mode={billNumberMode}
+                              onModeChange={setBillNumberMode}
+                              number={billNumber}
+                              onNumberChange={setBillNumber}
+                              onValidityChange={setBillNumberOk}
+                              disabled={saving}
+                            />
+                          </div>
+                          <DivisionSelect
+                            companyId={companyId}
+                            value={divisionId}
+                            onChange={setDivisionId}
+                            mode="select"
+                            label={
+                              <>
+                                Division <span style={{ fontWeight: 400 }}>(optional)</span>
+                              </>
+                            }
+                            labelStyle={styles.label}
+                            style={styles.input}
+                            wrapStyle={{ flex: 1, minWidth: 140 }}
+                          />
+                          <div style={{ flex: 1, minWidth: 140 }}>
+                            <label style={styles.label}>Invoice date</label>
+                            <input
+                              type="date"
+                              style={styles.input}
+                              value={invoiceDate}
+                              onChange={(e) => setInvoiceDate(e.target.value)}
+                            />
+                          </div>
+                          <div style={{ flex: 1, minWidth: 140 }}>
+                            <label style={styles.label}>Payment Terms</label>
+                            <input
+                              type="text"
+                              style={styles.input}
+                              value={paymentTerms}
+                              onChange={(e) => setPaymentTerms(e.target.value)}
+                              placeholder="Optional"
+                            />
+                          </div>
+                          <div style={{ flex: 1, minWidth: 140 }}>
+                            <label style={styles.label}>
+                              Document Type <span style={styles.optionalTag}>FBR</span>
+                            </label>
+                            <input
+                              type="text"
+                              style={{
+                                ...styles.input,
+                                backgroundColor: colors.infoTint,
+                                cursor: "not-allowed",
+                              }}
+                              value="Sale Invoice"
+                              readOnly
+                              title="This screen creates Sale Invoices only. Credit / Debit Notes will get their own dedicated screens."
+                            />
+                          </div>
+                          <div style={{ flex: 1, minWidth: 140 }}>
+                            <label style={styles.label}>
+                              Payment Mode <span style={styles.optionalTag}>FBR</span>
+                            </label>
+                            <select
+                              style={styles.input}
+                              value={paymentMode}
+                              onChange={(e) => setPaymentMode(e.target.value)}
+                            >
+                              <option value="">— optional —</option>
+                              <option>Cash</option>
+                              <option>Credit</option>
+                              <option>Bank Transfer</option>
+                              <option>Cheque</option>
+                              <option>Online</option>
+                            </select>
+                          </div>
+                        </div>
+                      </BillStep>
+
+                      {/* ── Step 4: Challans to bill ─────────────── */}
+                      <BillStep
+                        id={BILL_ANCHORS.challans}
+                        n={stepNo(4)}
+                        title="Challans to invoice"
+                        status={selectedIds.length > 0 ? "done" : "todo"}
+                        summary={
+                          selectedIds.length > 0 ? (
+                            <span>
+                              {selectedIds.length} challan{selectedIds.length === 1 ? "" : "s"}{" "}
+                              ticked · {allItems.length} line{allItems.length === 1 ? "" : "s"}
+                            </span>
+                          ) : (
+                            <span style={styles.scenarioCollapseSummaryMuted}>
+                              Tick the challans to bill
+                            </span>
+                          )
+                        }
+                        help="Tick every delivery challan this bill covers. Their lines load below with the quantities delivered."
+                      >
+                        <div>
+                          <div
+                            style={{
+                              display: "flex",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                              marginBottom: "0.35rem",
+                              flexWrap: "wrap",
+                              gap: "0.35rem",
+                            }}
+                          >
+                            <label style={{ ...styles.label, marginBottom: 0 }}>
+                              Pending Challans (
+                              {dcSearch
+                                ? `${filteredChallans.length} / ${clientChallans.length}`
+                                : clientChallans.length}
+                              )
+                            </label>
+                            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                              {clientChallans.length > 0 && (
+                                <div style={{ position: "relative" }}>
+                                  <MdSearch
+                                    size={14}
+                                    style={{
+                                      position: "absolute",
+                                      left: 6,
+                                      top: "50%",
+                                      transform: "translateY(-50%)",
+                                      color: colors.textSecondary,
+                                    }}
+                                  />
+                                  <input
+                                    type="text"
+                                    placeholder="Search DC#, PO, items..."
+                                    style={{
+                                      ...styles.input,
+                                      padding: "0.25rem 0.5rem 0.25rem 1.5rem",
+                                      fontSize: "0.78rem",
+                                      width: 180,
+                                    }}
+                                    value={dcSearch}
+                                    onChange={(e) => setDcSearch(e.target.value)}
+                                  />
+                                </div>
+                              )}
+                              {filteredChallans.length > 1 && (
+                                <button
+                                  type="button"
+                                  style={styles.selectAllBtn}
+                                  onClick={selectAll}
+                                >
+                                  {filteredChallans.every((c) => selectedIds.includes(c.id))
+                                    ? "Deselect All"
+                                    : "Select All"}
+                                </button>
+                              )}
                             </div>
                           </div>
-                    </BillStep>
-
-                    {/* ── Step 4: Challans to bill ─────────────── */}
-                    <BillStep
-                      id={BILL_ANCHORS.challans}
-                      n={stepNo(4)}
-                      title="Challans to invoice"
-                      status={selectedIds.length > 0 ? "done" : "todo"}
-                      summary={selectedIds.length > 0
-                        ? <span>{selectedIds.length} challan{selectedIds.length === 1 ? "" : "s"} ticked · {allItems.length} line{allItems.length === 1 ? "" : "s"}</span>
-                        : <span style={styles.scenarioCollapseSummaryMuted}>Tick the challans to bill</span>}
-                      help="Tick every delivery challan this bill covers. Their lines load below with the quantities delivered."
-                    >
-                    <div>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.35rem", flexWrap: "wrap", gap: "0.35rem" }}>
-                        <label style={{ ...styles.label, marginBottom: 0 }}>
-                          Pending Challans ({dcSearch ? `${filteredChallans.length} / ${clientChallans.length}` : clientChallans.length})
-                        </label>
-                        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                          {clientChallans.length > 0 && (
-                            <div style={{ position: "relative" }}>
-                              <MdSearch size={14} style={{ position: "absolute", left: 6, top: "50%", transform: "translateY(-50%)", color: colors.textSecondary }} />
-                              <input
-                                type="text"
-                                placeholder="Search DC#, PO, items..."
-                                style={{ ...styles.input, padding: "0.25rem 0.5rem 0.25rem 1.5rem", fontSize: "0.78rem", width: 180 }}
-                                value={dcSearch}
-                                onChange={(e) => setDcSearch(e.target.value)}
-                              />
-                            </div>
-                          )}
-                          {filteredChallans.length > 1 && (
-                            <button
-                              type="button"
-                              style={styles.selectAllBtn}
-                              onClick={selectAll}
-                            >
-                              {filteredChallans.every((c) => selectedIds.includes(c.id)) ? "Deselect All" : "Select All"}
-                            </button>
+                          {clientChallans.length === 0 ? (
+                            <p style={{ color: colors.textSecondary, fontSize: "0.85rem" }}>
+                              No pending challans for this client.
+                            </p>
+                          ) : filteredChallans.length === 0 ? (
+                            <p style={{ color: colors.textSecondary, fontSize: "0.85rem" }}>
+                              No challans match "{dcSearch}".
+                            </p>
+                          ) : (
+                            <>
+                              <div style={styles.challanGrid}>
+                                {filteredChallans.map((c) => (
+                                  <label
+                                    key={c.id}
+                                    style={{
+                                      ...styles.challanCard,
+                                      borderColor: selectedIds.includes(c.id)
+                                        ? colors.blue
+                                        : colors.cardBorder,
+                                      backgroundColor: selectedIds.includes(c.id)
+                                        ? colors.infoSoft
+                                        : colors.white,
+                                    }}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={selectedIds.includes(c.id)}
+                                      onChange={() => toggleChallan(c.id)}
+                                      style={{ marginRight: "0.5rem", flexShrink: 0 }}
+                                    />
+                                    <div
+                                      style={{
+                                        display: "flex",
+                                        alignItems: "center",
+                                        gap: "0.5rem",
+                                        flexWrap: "wrap",
+                                      }}
+                                    >
+                                      <strong>DC #{c.challanNumber}</strong>
+                                      <span
+                                        style={{ fontSize: "0.78rem", color: colors.textSecondary }}
+                                      >
+                                        {new Date(c.deliveryDate).toLocaleDateString()} |{" "}
+                                        {c.items?.length} items
+                                        {c.poNumber ? ` | PO: ${c.poNumber}` : ""}
+                                        {c.poDate
+                                          ? ` | PO Date: ${new Date(c.poDate).toLocaleDateString()}`
+                                          : ""}
+                                      </span>
+                                    </div>
+                                  </label>
+                                ))}
+                              </div>
+                              {selectedIds.length > 0 && (
+                                <div
+                                  style={{
+                                    display: "flex",
+                                    gap: "1rem",
+                                    flexWrap: "wrap",
+                                    marginTop: "0.6rem",
+                                  }}
+                                >
+                                  <div
+                                    style={{
+                                      display: "flex",
+                                      flexDirection: "column",
+                                      gap: "0.2rem",
+                                      flex: "1 1 180px",
+                                    }}
+                                  >
+                                    <label
+                                      style={{
+                                        fontSize: "0.82rem",
+                                        fontWeight: 600,
+                                        color: colors.textSecondary,
+                                      }}
+                                    >
+                                      Customer PO #
+                                    </label>
+                                    <input
+                                      type="text"
+                                      placeholder="From order, or enter manually"
+                                      style={{
+                                        ...styles.input,
+                                        padding: "0.3rem 0.5rem",
+                                        fontSize: "0.82rem",
+                                      }}
+                                      value={billPoNumber}
+                                      onChange={(e) => setBillPoNumber(e.target.value)}
+                                    />
+                                  </div>
+                                  <div
+                                    style={{
+                                      display: "flex",
+                                      flexDirection: "column",
+                                      gap: "0.2rem",
+                                    }}
+                                  >
+                                    <label
+                                      style={{
+                                        fontSize: "0.82rem",
+                                        fontWeight: 600,
+                                        color: colors.textSecondary,
+                                      }}
+                                    >
+                                      PO Date
+                                    </label>
+                                    <input
+                                      type="date"
+                                      style={{
+                                        ...styles.input,
+                                        padding: "0.3rem 0.5rem",
+                                        fontSize: "0.82rem",
+                                        width: "auto",
+                                      }}
+                                      value={billPoDate}
+                                      onChange={(e) => setBillPoDate(e.target.value)}
+                                    />
+                                  </div>
+                                </div>
+                              )}
+                            </>
                           )}
                         </div>
-                      </div>
-                      {clientChallans.length === 0 ? (
-                        <p style={{ color: colors.textSecondary, fontSize: "0.85rem" }}>No pending challans for this client.</p>
-                      ) : filteredChallans.length === 0 ? (
-                        <p style={{ color: colors.textSecondary, fontSize: "0.85rem" }}>No challans match "{dcSearch}".</p>
-                      ) : (
-                        <>
-                          <div style={styles.challanGrid}>
-                            {filteredChallans.map((c) => (
-                              <label key={c.id} style={{
-                                ...styles.challanCard,
-                                borderColor: selectedIds.includes(c.id) ? colors.blue : colors.cardBorder,
-                                backgroundColor: selectedIds.includes(c.id) ? colors.infoSoft : colors.white,
-                              }}>
-                                <input
-                                  type="checkbox"
-                                  checked={selectedIds.includes(c.id)}
-                                  onChange={() => toggleChallan(c.id)}
-                                  style={{ marginRight: "0.5rem", flexShrink: 0 }}
-                                />
-                                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-                                  <strong>DC #{c.challanNumber}</strong>
-                                  <span style={{ fontSize: "0.78rem", color: colors.textSecondary }}>
-                                    {new Date(c.deliveryDate).toLocaleDateString()} | {c.items?.length} items
-                                    {c.poNumber ? ` | PO: ${c.poNumber}` : ""}
-                                    {c.poDate ? ` | PO Date: ${new Date(c.poDate).toLocaleDateString()}` : ""}
-                                  </span>
-                                </div>
-                              </label>
-                            ))}
-                          </div>
-                          {selectedIds.length > 0 && (
-                            <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap", marginTop: "0.6rem" }}>
-                              <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem", flex: "1 1 180px" }}>
-                                <label style={{ fontSize: "0.82rem", fontWeight: 600, color: colors.textSecondary }}>Customer PO #</label>
-                                <input
-                                  type="text"
-                                  placeholder="From order, or enter manually"
-                                  style={{ ...styles.input, padding: "0.3rem 0.5rem", fontSize: "0.82rem" }}
-                                  value={billPoNumber}
-                                  onChange={(e) => setBillPoNumber(e.target.value)}
-                                />
-                              </div>
-                              <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
-                                <label style={{ fontSize: "0.82rem", fontWeight: 600, color: colors.textSecondary }}>PO Date</label>
-                                <input
-                                  type="date"
-                                  style={{ ...styles.input, padding: "0.3rem 0.5rem", fontSize: "0.82rem", width: "auto" }}
-                                  value={billPoDate}
-                                  onChange={(e) => setBillPoDate(e.target.value)}
-                                />
-                              </div>
-                            </div>
-                          )}
-                        </>
-                      )}
-                    </div>
-                    </BillStep>
+                      </BillStep>
 
-                    {/* ── Step 5: Items ─────────────── */}
-                    <BillStep
-                      id={BILL_ANCHORS.items}
-                      n={stepNo(5)}
-                      title="Items"
-                      status={allItems.length === 0 || !allLinesComplete ? "todo" : rateBlocked ? "warn" : "done"}
-                      summary={allItems.length > 0
-                        ? <span>{allItems.length} line{allItems.length === 1 ? "" : "s"} · {money(subtotal)} before tax</span>
-                        : <span style={styles.scenarioCollapseSummaryMuted}>Lines appear when a challan is ticked</span>}
-                      help="Give every line an item type and a unit price. The quantity comes from the challan. A line marked in red came in at a different sales tax rate."
-                    >
-                    {/* Scenario-locked Sale Type banner — same affordance
+                      {/* ── Step 5: Items ─────────────── */}
+                      <BillStep
+                        id={BILL_ANCHORS.items}
+                        n={stepNo(5)}
+                        title="Items"
+                        status={
+                          allItems.length === 0 || !allLinesComplete
+                            ? "todo"
+                            : rateBlocked
+                              ? "warn"
+                              : "done"
+                        }
+                        summary={
+                          allItems.length > 0 ? (
+                            <span>
+                              {allItems.length} line{allItems.length === 1 ? "" : "s"} ·{" "}
+                              {money(subtotal)} before tax
+                            </span>
+                          ) : (
+                            <span style={styles.scenarioCollapseSummaryMuted}>
+                              Lines appear when a challan is ticked
+                            </span>
+                          )
+                        }
+                        help="Give every line an item type and a unit price. The quantity comes from the challan. A line marked in red came in at a different sales tax rate."
+                      >
+                        {/* Scenario-locked Sale Type banner — same affordance
                         as StandaloneInvoiceForm so the operator can see at
                         a glance which sale type every item line will end
                         up with. Hidden when no scenario is picked
                         (auto-detect mode). */}
-                    {chosenScenario && !outsideFbr && (
-                      <div style={styles.lockedSaleType}>
-                        <span style={styles.lockedSaleTypeIcon}>🔒</span>
-                        <span><b>Sale Type locked:</b> {chosenScenario.saleType}</span>
-                        <span style={styles.lockedSaleTypeHint}>
-                          (every item below uses this — required by {chosenScenario.code})
-                        </span>
-                      </div>
-                    )}
+                        {chosenScenario && !outsideFbr && (
+                          <div style={styles.lockedSaleType}>
+                            <span style={styles.lockedSaleTypeIcon}>🔒</span>
+                            <span>
+                              <b>Sale Type locked:</b> {chosenScenario.saleType}
+                            </span>
+                            <span style={styles.lockedSaleTypeHint}>
+                              (every item below uses this — required by {chosenScenario.code})
+                            </span>
+                          </div>
+                        )}
 
-                    {/* Items - unified single-row table (same layout as Edit Bill) */}
-                    {allItems.length > 0 && (
-                      <div>
-                        <div style={styles.itemsHeaderBar}>
-                          <span style={styles.itemsCount}>{allItems.length} line{allItems.length === 1 ? "" : "s"}</span>
-                          <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
-                            {/* 2026-05-13: previously hidden when billsMode
+                        {/* Items - unified single-row table (same layout as Edit Bill) */}
+                        {allItems.length > 0 && (
+                          <div>
+                            <div style={styles.itemsHeaderBar}>
+                              <span style={styles.itemsCount}>
+                                {allItems.length} line{allItems.length === 1 ? "" : "s"}
+                              </span>
+                              <div
+                                style={{
+                                  display: "flex",
+                                  gap: "0.5rem",
+                                  alignItems: "center",
+                                  flexWrap: "wrap",
+                                }}
+                              >
+                                {/* 2026-05-13: previously hidden when billsMode
                                 was true (Bills tab). Operators asked for
                                 the shortcut on every bill-creation flow,
                                 so it's now visible in both Bills and
                                 Invoices modes. Permission is still
                                 checked — no perm → PermissionLackedHint. */}
-                            {canCreateItemType ? (
-                              <button
-                                type="button"
-                                style={styles.inlineAddBtn}
-                                onClick={() => setShowAddItemType(true)}
-                                title="Add a new item type to your catalog"
+                                {canCreateItemType ? (
+                                  <button
+                                    type="button"
+                                    style={styles.inlineAddBtn}
+                                    onClick={() => setShowAddItemType(true)}
+                                    title="Add a new item type to your catalog"
+                                  >
+                                    <MdAdd size={14} /> New Item Type
+                                  </button>
+                                ) : (
+                                  <PermissionLackedHint
+                                    inline
+                                    perm="itemtypes.manage.create"
+                                    what="add a new item type"
+                                  />
+                                )}
+                                <div style={styles.hintRow}>
+                                  <span style={styles.hintPill}>Tip</span>
+                                  Pick from <b>SAVED</b> (remembered defaults) or <b>FBR catalog</b>{" "}
+                                  to auto-fill HS Code & UOM.
+                                </div>
+                              </div>
+                            </div>
+
+                            {autoFilledFromHistory && (
+                              <div
+                                style={{
+                                  display: "flex",
+                                  alignItems: "flex-start",
+                                  gap: "0.5rem",
+                                  padding: "0.55rem 0.85rem",
+                                  marginBottom: "0.5rem",
+                                  backgroundColor: colors.cautionSoft,
+                                  border: `1px solid ${colors.warnLine}`,
+                                  borderRadius: 8,
+                                  fontSize: "0.82rem",
+                                  color: colors.warn,
+                                }}
                               >
-                                <MdAdd size={14} /> New Item Type
-                              </button>
-                            ) : (
-                              <PermissionLackedHint inline perm="itemtypes.manage.create" what="add a new item type" />
+                                <span style={{ fontSize: "1rem", lineHeight: 1 }}>⚠</span>
+                                <div>
+                                  <b>Rates pre-filled from last bill.</b> Verify each unit price
+                                  below — material prices may have changed since the previous order.
+                                  Override any row that needs a new rate.
+                                </div>
+                              </div>
                             )}
-                            <div style={styles.hintRow}>
-                              <span style={styles.hintPill}>Tip</span>
-                              Pick from <b>SAVED</b> (remembered defaults) or <b>FBR catalog</b> to auto-fill HS Code & UOM.
-                            </div>
-                          </div>
-                        </div>
 
-                        {autoFilledFromHistory && (
-                          <div style={{
-                            display: "flex", alignItems: "flex-start", gap: "0.5rem",
-                            padding: "0.55rem 0.85rem", marginBottom: "0.5rem",
-                            backgroundColor: colors.cautionSoft, border: `1px solid ${colors.warnLine}`,
-                            borderRadius: 8, fontSize: "0.82rem", color: colors.warn
-                          }}>
-                            <span style={{ fontSize: "1rem", lineHeight: 1 }}>⚠</span>
-                            <div>
-                              <b>Rates pre-filled from last bill.</b>
-                              {" "}Verify each unit price below — material prices may have changed since the previous order. Override any row that needs a new rate.
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Bulk "apply same Item Type to all lines" — shared
+                            {/* Bulk "apply same Item Type to all lines" — shared
                             component (retains the picked value). Visible in Bills
                             mode too — a type picked at bill time persists to the
                             Invoices tab. */}
-                        <BulkItemTypeBar
-                          itemCount={allItems.length}
-                          itemTypes={filteredItemTypes}
-                          nonInventoryItems={nonInvItems}
-                          divisionId={divisionId}
-                          onApplyItemType={(id, picked, mode) => applyItemTypeToAll(id, picked, mode)}
-                          onApplyNonInv={(n, mode) => applyNonInvToAll(n, mode)}
-                          onClearAll={() => clearAllItemTypes()}
-                          anyTagged={Object.values(itemTypeIds).some(Boolean)}
-                        />
+                            <BulkItemTypeBar
+                              itemCount={allItems.length}
+                              itemTypes={filteredItemTypes}
+                              nonInventoryItems={nonInvItems}
+                              divisionId={divisionId}
+                              onApplyItemType={(id, picked, mode) =>
+                                applyItemTypeToAll(id, picked, mode)
+                              }
+                              onApplyNonInv={(n, mode) => applyNonInvToAll(n, mode)}
+                              onClearAll={() => clearAllItemTypes()}
+                              anyTagged={Object.values(itemTypeIds).some(Boolean)}
+                            />
 
-                        <div style={styles.unifiedTableWrap}>
-                          <table style={styles.unifiedTable}>
-                            <thead>
-                              <tr style={styles.unifiedThead}>
-                                <th style={{ ...styles.unifiedTh, width: "4%" }}>DC#</th>
-                                <th style={{ ...styles.unifiedTh, width: "14%" }}>Item Type (FBR) *</th>
-                                <th style={{ ...styles.unifiedTh, width: "16%" }}>Description</th>
-                                <th style={{ ...styles.unifiedTh, width: "9%" }}>Qty</th>
-                                <th style={{ ...styles.unifiedTh, width: "8%" }}>UOM</th>
-                                <th style={{ ...styles.unifiedTh, width: "8%" }}>Unit Price *</th>
-                                <th style={{ ...styles.unifiedTh, width: "9%" }}>Line Total</th>
-                                {needsRetail && <th style={{ ...styles.unifiedTh, width: "9%", backgroundColor: colors.cautionSoft }}>MRP / unit *</th>}
-                                {needsRetail && <th style={{ ...styles.unifiedTh, width: "9%", backgroundColor: colors.cautionSoft }}>MRP × Qty</th>}
-                                {/* Account (GL) — which income account this line's
+                            <div style={styles.unifiedTableWrap}>
+                              <table style={styles.unifiedTable}>
+                                <thead>
+                                  <tr style={styles.unifiedThead}>
+                                    <th style={{ ...styles.unifiedTh, width: "4%" }}>DC#</th>
+                                    <th style={{ ...styles.unifiedTh, width: "14%" }}>
+                                      Item Type (FBR) *
+                                    </th>
+                                    <th style={{ ...styles.unifiedTh, width: "16%" }}>
+                                      Description
+                                    </th>
+                                    <th style={{ ...styles.unifiedTh, width: "9%" }}>Qty</th>
+                                    <th style={{ ...styles.unifiedTh, width: "8%" }}>UOM</th>
+                                    <th style={{ ...styles.unifiedTh, width: "8%" }}>
+                                      Unit Price *
+                                    </th>
+                                    <th style={{ ...styles.unifiedTh, width: "9%" }}>Line Total</th>
+                                    {needsRetail && (
+                                      <th
+                                        style={{
+                                          ...styles.unifiedTh,
+                                          width: "9%",
+                                          backgroundColor: colors.cautionSoft,
+                                        }}
+                                      >
+                                        MRP / unit *
+                                      </th>
+                                    )}
+                                    {needsRetail && (
+                                      <th
+                                        style={{
+                                          ...styles.unifiedTh,
+                                          width: "9%",
+                                          backgroundColor: colors.cautionSoft,
+                                        }}
+                                      >
+                                        MRP × Qty
+                                      </th>
+                                    )}
+                                    {/* Account (GL) — which income account this line's
                                     amount posts to. Shown in BOTH Bills and Invoices
                                     modes when the company has a Chart of Accounts. */}
-                                {glOn && (
-                                  <th style={{ ...styles.unifiedTh, width: "14%" }} title="GL income account this line posts to">Account (GL)</th>
-                                )}
-                                {/* HS Code is FBR data — only relevant on the
+                                    {glOn && (
+                                      <th
+                                        style={{ ...styles.unifiedTh, width: "14%" }}
+                                        title="GL income account this line posts to"
+                                      >
+                                        Account (GL)
+                                      </th>
+                                    )}
+                                    {/* HS Code is FBR data — only relevant on the
                                     Invoices tab. Bills mode is pre-FBR data
                                     entry, so hide it. */}
-                                {!billsMode && (
-                                  <th style={{ ...styles.unifiedTh, width: "10%" }}>HS Code</th>
-                                )}
-                                {/* Sale Type is FBR-only data — same gating as HS Code.
+                                    {!billsMode && (
+                                      <th style={{ ...styles.unifiedTh, width: "10%" }}>HS Code</th>
+                                    )}
+                                    {/* Sale Type is FBR-only data — same gating as HS Code.
                                     2026-05-08: was visible in both modes, which broke the symmetry
                                     with EditBillForm's Bills view. */}
-                                {!billsMode && (
-                                  <th style={{ ...styles.unifiedTh, width: "22%" }}>Sale Type</th>
-                                )}
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {allItems.map((item) => {
-                                const price = parseFloat(itemPrices[item.id]) || 0;
-                                const displayUom = itemUoms[item.id] ?? item.unit;
-                                return (
-                                  <tr key={item.id} id={lineAnchor(item.id)} style={styles.unifiedRow}>
-                                    <td style={{ ...styles.unifiedTd, fontSize: "0.76rem", color: colors.textSecondary }}>
-                                      {item.challanNumber}
-                                    </td>
-                                    <td style={styles.unifiedTd}>
-                                      {/* Picking an ItemType auto-fills HS Code, UOM, SaleType,
+                                    {!billsMode && (
+                                      <th style={{ ...styles.unifiedTh, width: "22%" }}>
+                                        Sale Type
+                                      </th>
+                                    )}
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {allItems.map((item) => {
+                                    const price = parseFloat(itemPrices[item.id]) || 0;
+                                    const displayUom = itemUoms[item.id] ?? item.unit;
+                                    return (
+                                      <tr
+                                        key={item.id}
+                                        id={lineAnchor(item.id)}
+                                        style={styles.unifiedRow}
+                                      >
+                                        <td
+                                          style={{
+                                            ...styles.unifiedTd,
+                                            fontSize: "0.76rem",
+                                            color: colors.textSecondary,
+                                          }}
+                                        >
+                                          {item.challanNumber}
+                                        </td>
+                                        <td style={styles.unifiedTd}>
+                                          {/* Picking an ItemType auto-fills HS Code, UOM, SaleType,
                                           FbrUOMId on this row — identical behaviour to EditBillForm.
                                           The '+ New Item Type' affordance lives once above the grid
                                           (was per-row before — moved to declutter the table). */}
-                                      <SearchableItemTypeSelect
-                                        divisionId={divisionId}
-                                        items={filteredItemTypes}
-                                        value={itemTypeIds[item.id] || ""}
-                                        nonInventoryItems={nonInvItems}
-                                        nonInventoryValue={itemNonInvIds[item.id] || ""}
-                                        onPickNonInventory={(n) => handleNonInvPick(item, n)}
-                                        companyId={companyId}
-                                        offerFbrCodes
-                                        pendingNew={itemNewTypes[item.id] || null}
-                                        onPickNewItem={(n) => handleNewItemPick(item, n)}
-                                        onChange={(newId, picked) => {
-                                          const prevType = itemTypes.find((t) => t.id === itemTypeIds[item.id]);
-                                          clearNewItem(item.id);
-                                          setItemTypeIds((p) => ({ ...p, [item.id]: newId ? parseInt(newId) : null }));
-                                          if (picked) {
-                                            // utils/lineDescription.js: fill when empty or still the
-                                            // previous item's text; a challan's or typed text stays.
-                                            setItemDescriptions((p) => ({ ...p, [item.id]: descriptionAfterPick(p[item.id] ?? item.description, autoDescription(prevType), picked) }));
-                                            // Picking an ItemType clears any non-inventory binding (mutually exclusive).
-                                            setItemNonInvIds((p) => ({ ...p, [item.id]: null }));
-                                            // Auto-fill the line's GL income account from the item
-                                            // type's per-company overlay (null → engine derives).
-                                            setItemAccountIds((p) => ({ ...p, [item.id]: picked.saleAccountId ?? null }));
-                                            if (picked.hsCode) setItemHsCodes((p) => ({ ...p, [item.id]: picked.hsCode }));
-                                            if (picked.saleType) setItemSaleTypes((p) => ({ ...p, [item.id]: picked.saleType }));
-                                            if (picked.uom) setItemUoms((p) => ({ ...p, [item.id]: picked.uom }));
-                                            if (picked.fbrUOMId) setItemFbrUomIds((p) => ({ ...p, [item.id]: picked.fbrUOMId }));
-                                          } else {
-                                            // Clearing the ItemType also clears the bound HS Code,
-                                            // Sale Type and UOM — they were inherited from the
-                                            // catalog row, so removing the link should remove the
-                                            // values too. Otherwise stale FBR fields stay on the
-                                            // line and the operator silently ships wrong data.
-                                            // Description is left as-is so the operator can keep
-                                            // editing or clear via SmartItemAutocomplete.
-                                            setItemHsCodes((p) => ({ ...p, [item.id]: "" }));
-                                            setItemSaleTypes((p) => ({ ...p, [item.id]: "" }));
-                                            setItemUoms((p) => ({ ...p, [item.id]: "" }));
-                                            setItemFbrUomIds((p) => ({ ...p, [item.id]: null }));
-                                            setItemAccountIds((p) => ({ ...p, [item.id]: null }));
-                                          }
-                                        }}
-                                        placeholder="— required —"
-                                        style={{ padding: "0.3rem 0.5rem", fontSize: "0.78rem" }}
-                                      />
-                                      <NewItemChip
-                                        pending={itemNewTypes[item.id] || null}
-                                        onRename={(name) => renameNewItem(item, name)}
-                                        stock={newItemStock(item)}
-                                        quantity={item.quantity}
-                                        uom={itemUoms[item.id] || item.unit}
-                                        companyId={companyId}
-                                        fbrOn={company?.fbrEnabled !== false}
-                                        onStocked={(saved) => {
-                                          setItemTypes((p) => [saved, ...p.filter((t) => t.id !== saved.id)]);
-                                          clearNewItem(item.id);
-                                          setItemTypeIds((p) => ({ ...p, [item.id]: saved.id }));
-                                        }}
-                                      />
-                                      {(() => {
-                                        const rc = itemTypeIds[item.id] ? rateCheck.checks[itemTypeIds[item.id]] : null;
-                                        if (!rc?.warning) return null;
-                                        return (
-                                          <div style={rc.warning.enforce ? styles.rateChipBad : styles.rateChipCheck}>
-                                            {rc.mixed
-                                              ? `Came in at ${rc.rates.map((x) => `${x}%`).join(" and ")}`
-                                              : `Imported at ${rc.rate}%${rc.source ? ` · ${rc.source}` : ""}`}
-                                          </div>
-                                        );
-                                      })()}
-                                    </td>
-                                    <td style={styles.unifiedTd}>
-                                      {/* Description is ALWAYS editable and independent of the Item
+                                          <SearchableItemTypeSelect
+                                            divisionId={divisionId}
+                                            items={filteredItemTypes}
+                                            value={itemTypeIds[item.id] || ""}
+                                            nonInventoryItems={nonInvItems}
+                                            nonInventoryValue={itemNonInvIds[item.id] || ""}
+                                            onPickNonInventory={(n) => handleNonInvPick(item, n)}
+                                            companyId={companyId}
+                                            offerFbrCodes
+                                            pendingNew={itemNewTypes[item.id] || null}
+                                            onPickNewItem={(n) => handleNewItemPick(item, n)}
+                                            onChange={(newId, picked) => {
+                                              const prevType = itemTypes.find(
+                                                (t) => t.id === itemTypeIds[item.id],
+                                              );
+                                              clearNewItem(item.id);
+                                              setItemTypeIds((p) => ({
+                                                ...p,
+                                                [item.id]: newId ? parseInt(newId) : null,
+                                              }));
+                                              if (picked) {
+                                                // utils/lineDescription.js: fill when empty or still the
+                                                // previous item's text; a challan's or typed text stays.
+                                                setItemDescriptions((p) => ({
+                                                  ...p,
+                                                  [item.id]: descriptionAfterPick(
+                                                    p[item.id] ?? item.description,
+                                                    autoDescription(prevType),
+                                                    picked,
+                                                  ),
+                                                }));
+                                                // Picking an ItemType clears any non-inventory binding (mutually exclusive).
+                                                setItemNonInvIds((p) => ({
+                                                  ...p,
+                                                  [item.id]: null,
+                                                }));
+                                                // Auto-fill the line's GL income account from the item
+                                                // type's per-company overlay (null → engine derives).
+                                                setItemAccountIds((p) => ({
+                                                  ...p,
+                                                  [item.id]: picked.saleAccountId ?? null,
+                                                }));
+                                                if (picked.hsCode)
+                                                  setItemHsCodes((p) => ({
+                                                    ...p,
+                                                    [item.id]: picked.hsCode,
+                                                  }));
+                                                if (picked.saleType)
+                                                  setItemSaleTypes((p) => ({
+                                                    ...p,
+                                                    [item.id]: picked.saleType,
+                                                  }));
+                                                if (picked.uom)
+                                                  setItemUoms((p) => ({
+                                                    ...p,
+                                                    [item.id]: picked.uom,
+                                                  }));
+                                                if (picked.fbrUOMId)
+                                                  setItemFbrUomIds((p) => ({
+                                                    ...p,
+                                                    [item.id]: picked.fbrUOMId,
+                                                  }));
+                                              } else {
+                                                // Clearing the ItemType also clears the bound HS Code,
+                                                // Sale Type and UOM — they were inherited from the
+                                                // catalog row, so removing the link should remove the
+                                                // values too. Otherwise stale FBR fields stay on the
+                                                // line and the operator silently ships wrong data.
+                                                // Description is left as-is so the operator can keep
+                                                // editing or clear via SmartItemAutocomplete.
+                                                setItemHsCodes((p) => ({ ...p, [item.id]: "" }));
+                                                setItemSaleTypes((p) => ({ ...p, [item.id]: "" }));
+                                                setItemUoms((p) => ({ ...p, [item.id]: "" }));
+                                                setItemFbrUomIds((p) => ({
+                                                  ...p,
+                                                  [item.id]: null,
+                                                }));
+                                                setItemAccountIds((p) => ({
+                                                  ...p,
+                                                  [item.id]: null,
+                                                }));
+                                              }
+                                            }}
+                                            placeholder="— required —"
+                                            style={{
+                                              padding: "0.3rem 0.5rem",
+                                              fontSize: "0.78rem",
+                                            }}
+                                          />
+                                          <NewItemChip
+                                            pending={itemNewTypes[item.id] || null}
+                                            onRename={(name) => renameNewItem(item, name)}
+                                            stock={newItemStock(item)}
+                                            quantity={item.quantity}
+                                            uom={itemUoms[item.id] || item.unit}
+                                            companyId={companyId}
+                                            fbrOn={company?.fbrEnabled !== false}
+                                            onStocked={(saved) => {
+                                              setItemTypes((p) => [
+                                                saved,
+                                                ...p.filter((t) => t.id !== saved.id),
+                                              ]);
+                                              clearNewItem(item.id);
+                                              setItemTypeIds((p) => ({
+                                                ...p,
+                                                [item.id]: saved.id,
+                                              }));
+                                            }}
+                                          />
+                                          {(() => {
+                                            const rc = itemTypeIds[item.id]
+                                              ? rateCheck.checks[itemTypeIds[item.id]]
+                                              : null;
+                                            if (!rc?.warning) return null;
+                                            return (
+                                              <div
+                                                style={
+                                                  rc.warning.enforce
+                                                    ? styles.rateChipBad
+                                                    : styles.rateChipCheck
+                                                }
+                                              >
+                                                {rc.mixed
+                                                  ? `Came in at ${rc.rates.map((x) => `${x}%`).join(" and ")}`
+                                                  : `Imported at ${rc.rate}%${rc.source ? ` · ${rc.source}` : ""}`}
+                                              </div>
+                                            );
+                                          })()}
+                                        </td>
+                                        <td style={styles.unifiedTd}>
+                                          {/* Description is ALWAYS editable and independent of the Item
                                           Type. It seeds from the challan line's own product text
                                           (`?? item.description`) and the operator can search saved
                                           items, pick from the FBR catalog, or type freely. Picking an
                                           Item Type only sets the FBR fields (HS Code / UOM / Sale
                                           Type) — it never overwrites this text. */}
-                                      <SmartItemAutocomplete
-                                        companyId={companyId}
-                                        value={itemDescriptions[item.id] ?? item.description}
-                                        onChange={(v) => handleDescriptionChange(item.id, v)}
-                                        onPick={(picked) => handleItemPick(item.id, picked)}
-                                        style={{ ...styles.input, padding: "0.3rem 0.5rem", fontSize: "0.8rem" }}
-                                        placeholder="Search or type item…"
-                                        multiline
-                                      />
-                                    </td>
-                                    <td style={{ ...styles.unifiedTd, textAlign: "right", fontSize: "0.82rem", paddingRight: "0.5rem" }}>
-                                      {/* Strip trailing zeros so 1.0000 → "1",
+                                          <SmartItemAutocomplete
+                                            companyId={companyId}
+                                            value={itemDescriptions[item.id] ?? item.description}
+                                            onChange={(v) => handleDescriptionChange(item.id, v)}
+                                            onPick={(picked) => handleItemPick(item.id, picked)}
+                                            style={{
+                                              ...styles.input,
+                                              padding: "0.3rem 0.5rem",
+                                              fontSize: "0.8rem",
+                                            }}
+                                            placeholder="Search or type item…"
+                                            multiline
+                                          />
+                                        </td>
+                                        <td
+                                          style={{
+                                            ...styles.unifiedTd,
+                                            textAlign: "right",
+                                            fontSize: "0.82rem",
+                                            paddingRight: "0.5rem",
+                                          }}
+                                        >
+                                          {/* Strip trailing zeros so 1.0000 → "1",
                                           12.5000 → "12.5", 0.0004 → "0.0004". */}
-                                      {parseFloat(Number(item.quantity || 0).toFixed(12)).toString()}
-                                    </td>
-                                    <td style={styles.unifiedTd}>
-                                      {/* UOM autocomplete (same backing endpoint
+                                          {parseFloat(
+                                            Number(item.quantity || 0).toFixed(12),
+                                          ).toString()}
+                                        </td>
+                                        <td style={styles.unifiedTd}>
+                                          {/* UOM autocomplete (same backing endpoint
                                           as ChallanForm). Pre-fix this was a plain
                                           text input — operators had to retype
                                           "Pcs" / "KG" each row instead of picking
                                           from the saved-units list. */}
-                                      <LookupAutocomplete
-                                        endpoint="/lookup/units"
-                                        value={displayUom || ""}
-                                        onChange={(val) => setItemUoms((p) => ({ ...p, [item.id]: val }))}
-                                      />
-                                    </td>
-                                    <td style={styles.unifiedTd}>
-                                      <input
-                                        type="number"
-                                        min={0}
-                                        step="any"
-                                        style={{ ...styles.input, padding: "0.3rem 0.5rem", fontSize: "0.8rem" }}
-                                        value={itemPrices[item.id] || ""}
-                                        onChange={(e) => handlePriceChange(item.id, e.target.value)}
-                                        placeholder="0.00"
-                                      />
-                                      {lastRates[item.id]?.lastUnitPrice != null && (
-                                        <div style={{
-                                          fontSize: "0.68rem", marginTop: 2, lineHeight: 1.2,
-                                          whiteSpace: "nowrap",
-                                          color: parseFloat(itemPrices[item.id]) === parseFloat(lastRates[item.id].lastUnitPrice)
-                                            ? colors.textSecondary : colors.successDark,
-                                        }}
-                                        title={`Last billed Rs. ${Number(lastRates[item.id].lastUnitPrice).toLocaleString(undefined, { minimumFractionDigits: 2 })}`
-                                          + ` on bill #${lastRates[item.id].lastInvoiceNumber}`
-                                          + (lastRates[item.id].lastInvoiceDate ? ` (${new Date(lastRates[item.id].lastInvoiceDate).toLocaleDateString()})` : "")
-                                          + ` — matched by ${lastRates[item.id].matchedBy}`
-                                        }>
-                                          Last Rs.{Number(lastRates[item.id].lastUnitPrice).toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                                          {lastRates[item.id].lastInvoiceDate && (
-                                            <> · #{lastRates[item.id].lastInvoiceNumber}</>
+                                          <LookupAutocomplete
+                                            endpoint="/lookup/units"
+                                            value={displayUom || ""}
+                                            onChange={(val) =>
+                                              setItemUoms((p) => ({ ...p, [item.id]: val }))
+                                            }
+                                          />
+                                        </td>
+                                        <td style={styles.unifiedTd}>
+                                          <input
+                                            type="number"
+                                            min={0}
+                                            step="any"
+                                            style={{
+                                              ...styles.input,
+                                              padding: "0.3rem 0.5rem",
+                                              fontSize: "0.8rem",
+                                            }}
+                                            value={itemPrices[item.id] || ""}
+                                            onChange={(e) =>
+                                              handlePriceChange(item.id, e.target.value)
+                                            }
+                                            placeholder="0.00"
+                                          />
+                                          {lastRates[item.id]?.lastUnitPrice != null && (
+                                            <div
+                                              style={{
+                                                fontSize: "0.68rem",
+                                                marginTop: 2,
+                                                lineHeight: 1.2,
+                                                whiteSpace: "nowrap",
+                                                color:
+                                                  parseFloat(itemPrices[item.id]) ===
+                                                  parseFloat(lastRates[item.id].lastUnitPrice)
+                                                    ? colors.textSecondary
+                                                    : colors.successDark,
+                                              }}
+                                              title={
+                                                `Last billed Rs. ${Number(lastRates[item.id].lastUnitPrice).toLocaleString(undefined, { minimumFractionDigits: 2 })}` +
+                                                ` on bill #${lastRates[item.id].lastInvoiceNumber}` +
+                                                (lastRates[item.id].lastInvoiceDate
+                                                  ? ` (${new Date(lastRates[item.id].lastInvoiceDate).toLocaleDateString()})`
+                                                  : "") +
+                                                ` — matched by ${lastRates[item.id].matchedBy}`
+                                              }
+                                            >
+                                              Last Rs.
+                                              {Number(
+                                                lastRates[item.id].lastUnitPrice,
+                                              ).toLocaleString(undefined, {
+                                                minimumFractionDigits: 2,
+                                              })}
+                                              {lastRates[item.id].lastInvoiceDate && (
+                                                <> · #{lastRates[item.id].lastInvoiceNumber}</>
+                                              )}
+                                              {parseFloat(itemPrices[item.id]) !==
+                                                parseFloat(lastRates[item.id].lastUnitPrice) && (
+                                                <>
+                                                  {" "}
+                                                  · <b>edited</b>
+                                                </>
+                                              )}
+                                            </div>
                                           )}
-                                          {parseFloat(itemPrices[item.id]) !== parseFloat(lastRates[item.id].lastUnitPrice) && (
-                                            <> · <b>edited</b></>
-                                          )}
-                                        </div>
-                                      )}
-                                    </td>
-                                    <td style={{ ...styles.unifiedTd, textAlign: "right", fontWeight: 600, fontSize: "0.82rem" }}>
-                                      {(item.quantity * price).toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                                    </td>
-                                    {needsRetail && (
-                                      <td style={{ ...styles.unifiedTd, backgroundColor: colors.cautionTint }}>
-                                        <input
-                                          type="number" min={0} step="any"
+                                        </td>
+                                        <td
                                           style={{
-                                            ...styles.input, padding: "0.3rem 0.5rem", fontSize: "0.8rem",
-                                            minWidth: `calc(${Math.min(20, Math.max(4, String(itemMrps[item.id] ?? "").length + 1))}ch + 2.4rem)`,
+                                            ...styles.unifiedTd,
+                                            textAlign: "right",
+                                            fontWeight: 600,
+                                            fontSize: "0.82rem",
                                           }}
-                                          value={itemMrps[item.id] ?? ""}
-                                          onChange={(e) => setItemMrps((prev) => ({ ...prev, [item.id]: e.target.value }))}
-                                          placeholder="MRP"
-                                          title="The retail price printed on one unit. 3rd Schedule sales tax is charged on MRP x Qty."
-                                        />
-                                      </td>
-                                    )}
-                                    {needsRetail && (
-                                      <td style={{ ...styles.unifiedTd, textAlign: "right", fontWeight: 600, fontSize: "0.82rem", backgroundColor: colors.cautionTint }}>
-                                        {retailOf(item) > 0 ? retailOf(item).toLocaleString(undefined, { minimumFractionDigits: 2 }) : "—"}
-                                      </td>
-                                    )}
-                                    {glOn && (
-                                      <td style={styles.unifiedTd}>
-                                        <AccountSelect
-                                          accounts={accounts}
-                                          value={itemAccountIds[item.id] ?? null}
-                                          onChange={(v) => setItemAccountIds((p) => ({ ...p, [item.id]: v }))}
-                                          side="income"
-                                          disabled={!!itemNonInvIds[item.id]}
-                                          placeholder={itemNonInvIds[item.id] ? nonInvSaleAccountLabel(itemNonInvIds[item.id]) : defaultSaleAccountLabel}
-                                          style={{ ...styles.input, padding: "0.3rem 0.5rem", fontSize: "0.76rem" }}
-                                        />
-                                      </td>
-                                    )}
-                                    {!billsMode && (
-                                      <td
-                                        style={{
-                                          ...styles.unifiedTd,
-                                          backgroundColor: colors.surface,
-                                          fontFamily: "monospace",
-                                          fontSize: "0.78rem",
-                                          color: itemHsCodes[item.id] ? colors.textPrimary : colors.textSecondary,
-                                          fontStyle: itemHsCodes[item.id] ? "normal" : "italic",
-                                        }}
-                                        title="HS Code auto-fills from the picked Item Type"
-                                      >
-                                        {itemHsCodes[item.id] || "—"}
-                                      </td>
-                                    )}
-                                    {!billsMode && (
-                                    <td style={styles.unifiedTd}>
-                                      {/* Scenario-locked Sale Type — every line on the bill must use
+                                        >
+                                          {(item.quantity * price).toLocaleString(undefined, {
+                                            minimumFractionDigits: 2,
+                                          })}
+                                        </td>
+                                        {needsRetail && (
+                                          <td
+                                            style={{
+                                              ...styles.unifiedTd,
+                                              backgroundColor: colors.cautionTint,
+                                            }}
+                                          >
+                                            <input
+                                              type="number"
+                                              min={0}
+                                              step="any"
+                                              style={{
+                                                ...styles.input,
+                                                padding: "0.3rem 0.5rem",
+                                                fontSize: "0.8rem",
+                                                minWidth: `calc(${Math.min(20, Math.max(4, String(itemMrps[item.id] ?? "").length + 1))}ch + 2.4rem)`,
+                                              }}
+                                              value={itemMrps[item.id] ?? ""}
+                                              onChange={(e) =>
+                                                setItemMrps((prev) => ({
+                                                  ...prev,
+                                                  [item.id]: e.target.value,
+                                                }))
+                                              }
+                                              placeholder="MRP"
+                                              title="The retail price printed on one unit. 3rd Schedule sales tax is charged on MRP x Qty."
+                                            />
+                                          </td>
+                                        )}
+                                        {needsRetail && (
+                                          <td
+                                            style={{
+                                              ...styles.unifiedTd,
+                                              textAlign: "right",
+                                              fontWeight: 600,
+                                              fontSize: "0.82rem",
+                                              backgroundColor: colors.cautionTint,
+                                            }}
+                                          >
+                                            {retailOf(item) > 0
+                                              ? retailOf(item).toLocaleString(undefined, {
+                                                  minimumFractionDigits: 2,
+                                                })
+                                              : "—"}
+                                          </td>
+                                        )}
+                                        {glOn && (
+                                          <td style={styles.unifiedTd}>
+                                            <AccountSelect
+                                              accounts={accounts}
+                                              value={itemAccountIds[item.id] ?? null}
+                                              onChange={(v) =>
+                                                setItemAccountIds((p) => ({ ...p, [item.id]: v }))
+                                              }
+                                              side="income"
+                                              disabled={!!itemNonInvIds[item.id]}
+                                              placeholder={
+                                                itemNonInvIds[item.id]
+                                                  ? nonInvSaleAccountLabel(itemNonInvIds[item.id])
+                                                  : defaultSaleAccountLabel
+                                              }
+                                              style={{
+                                                ...styles.input,
+                                                padding: "0.3rem 0.5rem",
+                                                fontSize: "0.76rem",
+                                              }}
+                                            />
+                                          </td>
+                                        )}
+                                        {!billsMode && (
+                                          <td
+                                            style={{
+                                              ...styles.unifiedTd,
+                                              backgroundColor: colors.surface,
+                                              fontFamily: "monospace",
+                                              fontSize: "0.78rem",
+                                              color: itemHsCodes[item.id]
+                                                ? colors.textPrimary
+                                                : colors.textSecondary,
+                                              fontStyle: itemHsCodes[item.id] ? "normal" : "italic",
+                                            }}
+                                            title="HS Code auto-fills from the picked Item Type"
+                                          >
+                                            {itemHsCodes[item.id] || "—"}
+                                          </td>
+                                        )}
+                                        {!billsMode && (
+                                          <td style={styles.unifiedTd}>
+                                            {/* Scenario-locked Sale Type — every line on the bill must use
                                           the scenario's saleType (FBR rejects mixed-saletype bills
                                           with [0052]). When a scenario is picked we render this as a
                                           read-only display showing the locked value; when no scenario
@@ -1979,170 +2661,233 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
                                           select so legacy mixed-cart bills still work. The submit
                                           payload uses chosenScenario.saleType when set, see
                                           handleSubmit's items.map. */}
-                                      {chosenScenario ? (
-                                        <input
-                                          type="text"
-                                          readOnly
-                                          value={chosenScenario.saleType}
-                                          style={{
-                                            ...styles.input,
-                                            padding: "0.3rem 0.5rem",
-                                            fontSize: "0.78rem",
-                                            backgroundColor: colors.infoTint,
-                                            cursor: "not-allowed",
-                                          }}
-                                          title={`Locked by ${chosenScenario.code}`}
-                                        />
-                                      ) : (
-                                        <select
-                                          style={{ ...styles.input, padding: "0.3rem 0.5rem", fontSize: "0.78rem" }}
-                                          value={itemSaleTypes[item.id] || ""}
-                                          onChange={(e) => setItemSaleTypes((p) => ({ ...p, [item.id]: e.target.value }))}
-                                        >
-                                          <option value="">— select —</option>
-                                          <option>Goods at standard rate (default)</option>
-                                          <option>Goods at Reduced Rate</option>
-                                          <option>Goods at zero-rate</option>
-                                          <option>Exempt goods</option>
-                                          <option>3rd Schedule Goods</option>
-                                          <option>Services</option>
-                                          <option>Services (FED in ST Mode)</option>
-                                          <option>Goods (FED in ST Mode)</option>
-                                          <option>Steel Melting and re-rolling</option>
-                                          <option>Toll Manufacturing</option>
-                                          <option>Mobile Phones</option>
-                                          <option>Petroleum Products</option>
-                                          <option>Electric Vehicle</option>
-                                          <option>Cement /Concrete Block</option>
-                                          <option>Processing/Conversion of Goods</option>
-                                          <option>Cotton Ginners</option>
-                                          <option>Non-Adjustable Supplies</option>
-                                        </select>
-                                      )}
-                                    </td>
-                                    )}
-                                  </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
+                                            {chosenScenario ? (
+                                              <input
+                                                type="text"
+                                                readOnly
+                                                value={chosenScenario.saleType}
+                                                style={{
+                                                  ...styles.input,
+                                                  padding: "0.3rem 0.5rem",
+                                                  fontSize: "0.78rem",
+                                                  backgroundColor: colors.infoTint,
+                                                  cursor: "not-allowed",
+                                                }}
+                                                title={`Locked by ${chosenScenario.code}`}
+                                              />
+                                            ) : (
+                                              <select
+                                                style={{
+                                                  ...styles.input,
+                                                  padding: "0.3rem 0.5rem",
+                                                  fontSize: "0.78rem",
+                                                }}
+                                                value={itemSaleTypes[item.id] || ""}
+                                                onChange={(e) =>
+                                                  setItemSaleTypes((p) => ({
+                                                    ...p,
+                                                    [item.id]: e.target.value,
+                                                  }))
+                                                }
+                                              >
+                                                <option value="">— select —</option>
+                                                <option>Goods at standard rate (default)</option>
+                                                <option>Goods at Reduced Rate</option>
+                                                <option>Goods at zero-rate</option>
+                                                <option>Exempt goods</option>
+                                                <option>3rd Schedule Goods</option>
+                                                <option>Services</option>
+                                                <option>Services (FED in ST Mode)</option>
+                                                <option>Goods (FED in ST Mode)</option>
+                                                <option>Steel Melting and re-rolling</option>
+                                                <option>Toll Manufacturing</option>
+                                                <option>Mobile Phones</option>
+                                                <option>Petroleum Products</option>
+                                                <option>Electric Vehicle</option>
+                                                <option>Cement /Concrete Block</option>
+                                                <option>Processing/Conversion of Goods</option>
+                                                <option>Cotton Ginners</option>
+                                                <option>Non-Adjustable Supplies</option>
+                                              </select>
+                                            )}
+                                          </td>
+                                        )}
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                            <p style={styles.fbrToggleHint}>
+                              <b>*</b> Item Type (or a Non-Inventory item) and Unit Price are
+                              required on every line.
+                              {needsRetail &&
+                                " For 3rd Schedule goods enter the MRP per unit too: sales tax is charged on MRP × Qty."}
+                              HS Code &amp; Sale Type are optional — needed only when submitting to
+                              FBR. They auto-fill when you pick an item.
+                              {!canCreateItemType && (
+                                <span style={{ marginLeft: 8 }}>
+                                  ·{" "}
+                                  <PermissionLackedHint
+                                    inline
+                                    perm="itemtypes.manage.create"
+                                    what="add a new item type"
+                                  />
+                                </span>
+                              )}
+                            </p>
+                          </div>
+                        )}
+                        <div id={BILL_ANCHORS.rate}>
+                          <TaxRateNotice
+                            enforced={rateCheck.enforced}
+                            advisory={rateCheck.advisory}
+                            billRate={gstRate}
+                            suggestion={rateSuggestion}
+                            splitNeeded={rateSplitNeeded}
+                            reason={rateReason}
+                            onReasonChange={setRateReason}
+                          />
                         </div>
-                        <p style={styles.fbrToggleHint}>
-                          <b>*</b> Item Type (or a Non-Inventory item) and Unit Price are required on every line.
-                          {needsRetail && " For 3rd Schedule goods enter the MRP per unit too: sales tax is charged on MRP × Qty."}
-                          HS Code &amp; Sale Type are optional — needed only when submitting to FBR. They auto-fill when you pick an item.
-                          {!canCreateItemType && (
-                            <span style={{ marginLeft: 8 }}>
-                              · <PermissionLackedHint inline perm="itemtypes.manage.create" what="add a new item type" />
-                            </span>
-                          )}
-                        </p>
+                      </BillStep>
 
-                      </div>
-                    )}
-                    <div id={BILL_ANCHORS.rate}>
-                      <TaxRateNotice
-                        enforced={rateCheck.enforced}
-                        advisory={rateCheck.advisory}
-                        billRate={gstRate}
-                        suggestion={rateSuggestion}
-                        splitNeeded={rateSplitNeeded}
-                        reason={rateReason}
-                        onReasonChange={setRateReason}
-                      />
-                    </div>
-                    </BillStep>
-
-                    {/* ── Step 6: Taxes & total ─────────────── */}
-                    <BillStep
-                      id={BILL_ANCHORS.taxes}
-                      n={stepNo(6)}
-                      title="Taxes & Total"
-                      status="done"
-                      summary={<span>Grand total <strong>{money(grandTotal)}</strong></span>}
-                      help={outsideFbr ? "Outside FBR: the tax rate is set at the top of the form, and no further tax is charged. Withholding and advance income tax (236G / 236H) work as on any invoice." : "GST follows the scenario. Further tax is added for an unregistered buyer. Withholding is what the buyer deducts from your payment; advance income tax (236G / 236H) is collected on top of the bill."}
-                    >
-                      <div style={styles.taxGrid}>
-                            <div style={{ flex: 1, minWidth: 100, display: outsideFbr ? "none" : undefined }}>
-                              <label style={{ ...styles.label, whiteSpace: "nowrap" }}>
-                                GST Rate (%){chosenScenario && <span style={styles.lockedTag} title={`Locked by ${chosenScenario.code}`}>🔒 locked</span>}
-                              </label>
+                      {/* ── Step 6: Taxes & total ─────────────── */}
+                      <BillStep
+                        id={BILL_ANCHORS.taxes}
+                        n={stepNo(6)}
+                        title="Taxes & Total"
+                        status="done"
+                        summary={
+                          <span>
+                            Grand total <strong>{money(grandTotal)}</strong>
+                          </span>
+                        }
+                        help={
+                          outsideFbr
+                            ? "Outside FBR: the tax rate is set at the top of the form, and no further tax is charged. Withholding and advance income tax (236G / 236H) work as on any invoice."
+                            : "GST follows the scenario. Further tax is added for an unregistered buyer. Withholding is what the buyer deducts from your payment; advance income tax (236G / 236H) is collected on top of the bill."
+                        }
+                      >
+                        <div style={styles.taxGrid}>
+                          <div
+                            style={{
+                              flex: 1,
+                              minWidth: 100,
+                              display: outsideFbr ? "none" : undefined,
+                            }}
+                          >
+                            <label style={{ ...styles.label, whiteSpace: "nowrap" }}>
+                              GST Rate (%)
+                              {chosenScenario && (
+                                <span
+                                  style={styles.lockedTag}
+                                  title={`Locked by ${chosenScenario.code}`}
+                                >
+                                  🔒 locked
+                                </span>
+                              )}
+                            </label>
+                            <input
+                              type="number"
+                              style={{
+                                ...styles.input,
+                                backgroundColor: chosenScenario ? colors.infoTint : colors.inputBg,
+                                cursor: chosenScenario ? "not-allowed" : "text",
+                              }}
+                              value={gstRate}
+                              onChange={(e) => setGstRate(e.target.value)}
+                              readOnly={!!chosenScenario}
+                              title={
+                                chosenScenario
+                                  ? `Locked by ${chosenScenario.code}. Switch scenario to change.`
+                                  : ""
+                              }
+                              min={0}
+                              max={100}
+                              step={0.5}
+                            />
+                          </div>
+                          <div style={{ flex: 1, minWidth: 140 }}>
+                            <label style={styles.label}>Withholding Tax</label>
+                            <select
+                              style={styles.input}
+                              value={whtMode}
+                              onChange={(e) => setWhtMode(e.target.value)}
+                              title="Income tax withheld on top of GST — reduces the balance due, not the invoice total"
+                            >
+                              <option value="none">None</option>
+                              <option value="rate">Rate %</option>
+                              <option value="amount">Fixed amount</option>
+                            </select>
+                          </div>
+                          <div style={{ flex: 1, minWidth: 190 }}>
+                            <label style={styles.label}>Advance Income Tax</label>
+                            <select
+                              style={styles.input}
+                              value={advTaxKey}
+                              onChange={(e) => setAdvTaxKey(e.target.value)}
+                              title="Advance income tax collected from the buyer under s.236G / s.236H. Charged on the amount including sales tax and added to the total. Leave as None to charge nothing."
+                            >
+                              <option value="">None</option>
+                              {ADVANCE_TAX_OPTIONS.map((o) => (
+                                <option key={o.key} value={o.key}>
+                                  {advanceTaxLabel(o)}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div
+                            style={{
+                              flex: 1,
+                              minWidth: 120,
+                              display: outsideFbr ? "none" : undefined,
+                            }}
+                          >
+                            <label style={styles.label}>Further Tax (%)</label>
+                            <input
+                              type="number"
+                              min={0}
+                              step={0.01}
+                              style={styles.input}
+                              value={furtherTaxRate}
+                              onChange={(e) => setFurtherTaxRate(e.target.value)}
+                              placeholder="0"
+                              title="Further tax under s.3(1A), charged on the value excluding sales tax and ADDED to the grand total. 4% when the buyer is unregistered, none when registered; change it if this sale differs."
+                            />
+                          </div>
+                          {whtMode === "rate" && (
+                            <div style={{ flex: 1, minWidth: 120 }}>
+                              <label style={styles.label}>WHT Rate (%)</label>
                               <input
                                 type="number"
-                                style={{
-                                  ...styles.input,
-                                  backgroundColor: chosenScenario ? colors.infoTint : colors.inputBg,
-                                  cursor: chosenScenario ? "not-allowed" : "text",
-                                }}
-                                value={gstRate}
-                                onChange={(e) => setGstRate(e.target.value)}
-                                readOnly={!!chosenScenario}
-                                title={chosenScenario ? `Locked by ${chosenScenario.code}. Switch scenario to change.` : ""}
-                                min={0} max={100} step={0.5}
+                                min={0}
+                                step={0.01}
+                                style={styles.input}
+                                value={whtRate}
+                                onChange={(e) => setWhtRate(e.target.value)}
+                                placeholder="e.g. 5.5"
                               />
                             </div>
-                            <div style={{ flex: 1, minWidth: 140 }}>
-                              <label style={styles.label}>Withholding Tax</label>
-                              <select style={styles.input} value={whtMode} onChange={(e) => setWhtMode(e.target.value)} title="Income tax withheld on top of GST — reduces the balance due, not the invoice total">
-                                <option value="none">None</option>
-                                <option value="rate">Rate %</option>
-                                <option value="amount">Fixed amount</option>
-                              </select>
-                            </div>
-                            <div style={{ flex: 1, minWidth: 190 }}>
-                              <label style={styles.label}>Advance Income Tax</label>
-                              <select
-                                style={styles.input}
-                                value={advTaxKey}
-                                onChange={(e) => setAdvTaxKey(e.target.value)}
-                                title="Advance income tax collected from the buyer under s.236G / s.236H. Charged on the amount including sales tax and added to the total. Leave as None to charge nothing."
-                              >
-                                <option value="">None</option>
-                                {ADVANCE_TAX_OPTIONS.map((o) => (
-                                  <option key={o.key} value={o.key}>{advanceTaxLabel(o)}</option>
-                                ))}
-                              </select>
-                            </div>
-                            <div style={{ flex: 1, minWidth: 120, display: outsideFbr ? "none" : undefined }}>
-                              <label style={styles.label}>Further Tax (%)</label>
+                          )}
+                          {whtMode === "amount" && (
+                            <div style={{ flex: 1, minWidth: 120 }}>
+                              <label style={styles.label}>WHT Amount (Rs.)</label>
                               <input
-                                type="number" min={0} step={0.01}
+                                type="number"
+                                min={0}
+                                step={0.01}
                                 style={styles.input}
-                                value={furtherTaxRate}
-                                onChange={(e) => setFurtherTaxRate(e.target.value)}
-                                placeholder="0"
-                                title="Further tax under s.3(1A), charged on the value excluding sales tax and ADDED to the grand total. 4% when the buyer is unregistered, none when registered; change it if this sale differs."
+                                value={whtAmount}
+                                onChange={(e) => setWhtAmount(e.target.value)}
+                                placeholder="0.00"
                               />
                             </div>
-                            {whtMode === "rate" && (
-                              <div style={{ flex: 1, minWidth: 120 }}>
-                                <label style={styles.label}>WHT Rate (%)</label>
-                                <input
-                                  type="number" min={0} step={0.01}
-                                  style={styles.input}
-                                  value={whtRate}
-                                  onChange={(e) => setWhtRate(e.target.value)}
-                                  placeholder="e.g. 5.5"
-                                />
-                              </div>
-                            )}
-                            {whtMode === "amount" && (
-                              <div style={{ flex: 1, minWidth: 120 }}>
-                                <label style={styles.label}>WHT Amount (Rs.)</label>
-                                <input
-                                  type="number" min={0} step={0.01}
-                                  style={styles.input}
-                                  value={whtAmount}
-                                  onChange={(e) => setWhtAmount(e.target.value)}
-                                  placeholder="0.00"
-                                />
-                              </div>
-                            )}
-                      </div>
-                      <BillTotals rows={totalsRows} />
-                    </BillStep>
-                  </>
-                )}
+                          )}
+                        </div>
+                        <BillTotals rows={totalsRows} />
+                      </BillStep>
+                    </>
+                  )}
 
                 {/* Attachments — staged client-side until the bill is created,
                     then flushed against the new id (see handleSubmit). Never
@@ -2177,16 +2922,42 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
           </div>
           <div style={formStyles.footer}>
             <BillChecklist items={checklist} />
-            <button type="button" style={{ ...formStyles.button, ...formStyles.cancel }} onClick={onClose}>Cancel</button>
+            <button
+              type="button"
+              style={{ ...formStyles.button, ...formStyles.cancel }}
+              onClick={onClose}
+            >
+              Cancel
+            </button>
             <button
               type="submit"
               style={{
-                ...formStyles.button, ...formStyles.submit,
-                opacity: saving || !selectedClientId || selectedIds.length === 0 || !allLinesComplete || !billNumberOk || rateBlocked ? 0.6 : 1,
+                ...formStyles.button,
+                ...formStyles.submit,
+                opacity:
+                  saving ||
+                  !selectedClientId ||
+                  selectedIds.length === 0 ||
+                  !allLinesComplete ||
+                  !billNumberOk ||
+                  rateBlocked
+                    ? 0.6
+                    : 1,
                 cursor: rateBlocked ? "not-allowed" : undefined,
               }}
-              disabled={saving || !selectedClientId || selectedIds.length === 0 || !allLinesComplete || !billNumberOk || rateBlocked}
-              title={rateBlocked ? "These goods came in at a different sales tax rate. Switch to the matching scenario, or write a reason in the red box." : undefined}
+              disabled={
+                saving ||
+                !selectedClientId ||
+                selectedIds.length === 0 ||
+                !allLinesComplete ||
+                !billNumberOk ||
+                rateBlocked
+              }
+              title={
+                rateBlocked
+                  ? "These goods came in at a different sales tax rate. Switch to the matching scenario, or write a reason in the red box."
+                  : undefined
+              }
             >
               {saving ? "Saving…" : "Save invoice"}
             </button>
@@ -2219,7 +2990,10 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
           scenarioSaleType={chosenScenario?.saleType}
           showGlMapping
           defaultDivisionId={divisionId || null}
-          onClose={() => { setShowAddItemType(false); setPendingItemTypeRowId(null); }}
+          onClose={() => {
+            setShowAddItemType(false);
+            setPendingItemTypeRowId(null);
+          }}
           onSaved={(created) => onItemTypeCreated(created)}
         />
       )}
@@ -2228,56 +3002,283 @@ export default function InvoiceForm({ companyId, company, onClose, onSaved, pref
 }
 
 const styles = {
-  headerSub: { marginTop: 2, fontSize: "0.78rem", lineHeight: 1.35, color: "rgba(255,255,255,0.88)" },
+  headerSub: {
+    marginTop: 2,
+    fontSize: "0.78rem",
+    lineHeight: 1.35,
+    color: "rgba(255,255,255,0.88)",
+  },
   itemsCount: { fontSize: "0.8rem", fontWeight: 600, color: colors.textSecondary },
   // The tax inputs sit above the totals they change.
   taxGrid: {
-    display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(170px, 100%), 1fr))",
-    gap: "0.65rem", marginBottom: "0.85rem",
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(min(170px, 100%), 1fr))",
+    gap: "0.65rem",
+    marginBottom: "0.85rem",
   },
   row: { display: "flex", gap: "1rem", marginBottom: "1rem", flexWrap: "wrap" },
   // Even, responsive field grid for the bill-detail fields — equal columns
   // that wrap cleanly (no lone last field stretching full width). Collapses to
   // one column on phones; alignItems:end keeps inputs aligned when a label
   // (e.g. "GST Rate (%) 🔒 locked") wraps to two lines.
-  fieldGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(180px, 100%), 1fr))", gap: "0.75rem 1rem", marginBottom: "1rem", alignItems: "end" },
-  label: { display: "block", marginBottom: "0.35rem", fontWeight: 600, fontSize: "0.85rem", color: colors.textSecondary },
-  input: { width: "100%", padding: "0.55rem 0.75rem", borderRadius: 8, border: `1px solid ${colors.inputBorder}`, fontSize: "0.9rem", backgroundColor: colors.inputBg, color: colors.textPrimary, outline: "none", boxSizing: "border-box" },
-  select: { width: "100%", padding: "0.6rem 0.75rem", borderRadius: 8, border: `1px solid ${colors.inputBorder}`, fontSize: "0.9rem", backgroundColor: colors.inputBg, color: colors.textPrimary, outline: "none", cursor: "pointer" },
-  errorAlert: { backgroundColor: colors.dangerLight, color: colors.danger, padding: "0.65rem 1rem", borderRadius: 8, marginBottom: "1rem", fontWeight: 500, border: `1px solid ${colors.danger}30`, fontSize: "0.85rem" },
-  challanGrid: { display: "flex", flexDirection: "column", gap: "0.4rem", maxHeight: 200, overflowY: "auto" },
-  challanCard: { display: "flex", alignItems: "center", padding: "0.5rem 0.75rem", borderRadius: 8, border: "2px solid", cursor: "pointer", transition: "all 0.2s", fontSize: "0.88rem" },
-  selectAllBtn: { padding: "0.25rem 0.6rem", borderRadius: 6, border: `1px solid ${colors.inputBorder}`, backgroundColor: colors.white, fontSize: "0.75rem", fontWeight: 600, color: colors.blue, cursor: "pointer" },
+  fieldGrid: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fill, minmax(min(180px, 100%), 1fr))",
+    gap: "0.75rem 1rem",
+    marginBottom: "1rem",
+    alignItems: "end",
+  },
+  label: {
+    display: "block",
+    marginBottom: "0.35rem",
+    fontWeight: 600,
+    fontSize: "0.85rem",
+    color: colors.textSecondary,
+  },
+  input: {
+    width: "100%",
+    padding: "0.55rem 0.75rem",
+    borderRadius: 8,
+    border: `1px solid ${colors.inputBorder}`,
+    fontSize: "0.9rem",
+    backgroundColor: colors.inputBg,
+    color: colors.textPrimary,
+    outline: "none",
+    boxSizing: "border-box",
+  },
+  select: {
+    width: "100%",
+    padding: "0.6rem 0.75rem",
+    borderRadius: 8,
+    border: `1px solid ${colors.inputBorder}`,
+    fontSize: "0.9rem",
+    backgroundColor: colors.inputBg,
+    color: colors.textPrimary,
+    outline: "none",
+    cursor: "pointer",
+  },
+  errorAlert: {
+    backgroundColor: colors.dangerLight,
+    color: colors.danger,
+    padding: "0.65rem 1rem",
+    borderRadius: 8,
+    marginBottom: "1rem",
+    fontWeight: 500,
+    border: `1px solid ${colors.danger}30`,
+    fontSize: "0.85rem",
+  },
+  challanGrid: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.4rem",
+    maxHeight: 200,
+    overflowY: "auto",
+  },
+  challanCard: {
+    display: "flex",
+    alignItems: "center",
+    padding: "0.5rem 0.75rem",
+    borderRadius: 8,
+    border: "2px solid",
+    cursor: "pointer",
+    transition: "all 0.2s",
+    fontSize: "0.88rem",
+  },
+  selectAllBtn: {
+    padding: "0.25rem 0.6rem",
+    borderRadius: 6,
+    border: `1px solid ${colors.inputBorder}`,
+    backgroundColor: colors.white,
+    fontSize: "0.75rem",
+    fontWeight: 600,
+    color: colors.blue,
+    cursor: "pointer",
+  },
   itemsTable: { display: "flex", flexDirection: "column", gap: "0.3rem", marginBottom: "1rem" },
-  itemsHeader: { display: "flex", gap: "0.5rem", alignItems: "center", padding: "0.4rem 0.5rem", backgroundColor: colors.surface, borderRadius: 6, fontSize: "0.75rem", fontWeight: 700, color: colors.textSecondary, textTransform: "uppercase" },
-  itemRow: { display: "flex", gap: "0.5rem", alignItems: "center", padding: "0.4rem 0.5rem", borderRadius: 6, border: `1px solid ${colors.cardBorder}`, backgroundColor: colors.mutedLight },
-  totalsBox: { display: "flex", flexDirection: "column", gap: "0.35rem", alignItems: "flex-end", padding: "1rem", backgroundColor: colors.inputBg, borderRadius: 8, border: `1px solid ${colors.cardBorder}` },
-  totalRow: { display: "flex", gap: "2rem", justifyContent: "flex-end", fontSize: "0.9rem", minWidth: 280 },
-  poDateInfo: { display: "flex", alignItems: "center", gap: "0.5rem", marginTop: "0.5rem", padding: "0.5rem 0.75rem", borderRadius: 8, backgroundColor: colors.infoSoft, border: "1px solid #0d47a130", flexWrap: "wrap" },
+  itemsHeader: {
+    display: "flex",
+    gap: "0.5rem",
+    alignItems: "center",
+    padding: "0.4rem 0.5rem",
+    backgroundColor: colors.surface,
+    borderRadius: 6,
+    fontSize: "0.75rem",
+    fontWeight: 700,
+    color: colors.textSecondary,
+    textTransform: "uppercase",
+  },
+  itemRow: {
+    display: "flex",
+    gap: "0.5rem",
+    alignItems: "center",
+    padding: "0.4rem 0.5rem",
+    borderRadius: 6,
+    border: `1px solid ${colors.cardBorder}`,
+    backgroundColor: colors.mutedLight,
+  },
+  totalsBox: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.35rem",
+    alignItems: "flex-end",
+    padding: "1rem",
+    backgroundColor: colors.inputBg,
+    borderRadius: 8,
+    border: `1px solid ${colors.cardBorder}`,
+  },
+  totalRow: {
+    display: "flex",
+    gap: "2rem",
+    justifyContent: "flex-end",
+    fontSize: "0.9rem",
+    minWidth: 280,
+  },
+  poDateInfo: {
+    display: "flex",
+    alignItems: "center",
+    gap: "0.5rem",
+    marginTop: "0.5rem",
+    padding: "0.5rem 0.75rem",
+    borderRadius: 8,
+    backgroundColor: colors.infoSoft,
+    border: "1px solid #0d47a130",
+    flexWrap: "wrap",
+  },
   fbrToggleHint: { margin: "0.3rem 0 0", fontSize: "0.75rem", color: colors.textSecondary },
-  optionalTag: { marginLeft: "0.3rem", padding: "0.05rem 0.35rem", borderRadius: 4, backgroundColor: colors.warnSoft, color: colors.warn, fontSize: "0.62rem", fontWeight: 800, letterSpacing: "0.03em", textTransform: "uppercase" },
-  itemsHeaderBar: { display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", marginBottom: "0.5rem" },
-  hintRow: { display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.75rem", color: colors.textSecondary },
-  hintPill: { padding: "0.05rem 0.4rem", borderRadius: 4, backgroundColor: colors.infoSoft, color: colors.blue, fontSize: "0.65rem", fontWeight: 800, letterSpacing: "0.03em" },
-  unifiedTableWrap: { width: "100%", overflowX: "auto", border: `1px solid ${colors.cardBorder}`, borderRadius: 8 },
+  optionalTag: {
+    marginLeft: "0.3rem",
+    padding: "0.05rem 0.35rem",
+    borderRadius: 4,
+    backgroundColor: colors.warnSoft,
+    color: colors.warn,
+    fontSize: "0.62rem",
+    fontWeight: 800,
+    letterSpacing: "0.03em",
+    textTransform: "uppercase",
+  },
+  itemsHeaderBar: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: "0.5rem",
+    marginBottom: "0.5rem",
+  },
+  hintRow: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "0.35rem",
+    fontSize: "0.75rem",
+    color: colors.textSecondary,
+  },
+  hintPill: {
+    padding: "0.05rem 0.4rem",
+    borderRadius: 4,
+    backgroundColor: colors.infoSoft,
+    color: colors.blue,
+    fontSize: "0.65rem",
+    fontWeight: 800,
+    letterSpacing: "0.03em",
+  },
+  unifiedTableWrap: {
+    width: "100%",
+    overflowX: "auto",
+    border: `1px solid ${colors.cardBorder}`,
+    borderRadius: 8,
+  },
   unifiedTable: { width: "100%", borderCollapse: "collapse", minWidth: 1000 },
   unifiedThead: { backgroundColor: colors.surface },
-  unifiedTh: { padding: "0.5rem 0.45rem", textAlign: "left", fontSize: "0.7rem", fontWeight: 800, color: colors.textSecondary, textTransform: "uppercase", letterSpacing: "0.03em", borderBottom: `1px solid ${colors.cardBorder}` },
+  unifiedTh: {
+    padding: "0.5rem 0.45rem",
+    textAlign: "left",
+    fontSize: "0.7rem",
+    fontWeight: 800,
+    color: colors.textSecondary,
+    textTransform: "uppercase",
+    letterSpacing: "0.03em",
+    borderBottom: `1px solid ${colors.cardBorder}`,
+  },
   unifiedRow: { backgroundColor: colors.white },
-  rateChipBad: { marginTop: 3, fontSize: "0.68rem", lineHeight: 1.3, color: colors.danger, fontWeight: 600 },
-  rateChipCheck: { marginTop: 3, fontSize: "0.68rem", lineHeight: 1.3, color: colors.caution, fontWeight: 600 },
-  unifiedTd: { padding: "0.3rem 0.4rem", fontSize: "0.8rem", borderBottom: `1px solid ${colors.cardBorder}`, verticalAlign: "middle" },
+  rateChipBad: {
+    marginTop: 3,
+    fontSize: "0.68rem",
+    lineHeight: 1.3,
+    color: colors.danger,
+    fontWeight: 600,
+  },
+  rateChipCheck: {
+    marginTop: 3,
+    fontSize: "0.68rem",
+    lineHeight: 1.3,
+    color: colors.caution,
+    fontWeight: 600,
+  },
+  unifiedTd: {
+    padding: "0.3rem 0.4rem",
+    fontSize: "0.8rem",
+    borderBottom: `1px solid ${colors.cardBorder}`,
+    verticalAlign: "middle",
+  },
 
   // Scenario-locked GST + Sale Type affordances (same look as StandaloneInvoiceForm).
-  lockedTag: { marginLeft: "0.3rem", padding: "0.05rem 0.3rem", borderRadius: 4, backgroundColor: colors.tealSoft, color: colors.tealDark, fontSize: "0.62rem", fontWeight: 700, letterSpacing: "0.03em", textTransform: "uppercase", whiteSpace: "nowrap", display: "inline-block" },
-  lockedSaleType: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.5rem", padding: "0.5rem 0.85rem", marginBottom: "0.6rem", borderRadius: 8, backgroundColor: colors.tealSoft, border: `1px solid ${colors.tealLine}`, color: colors.tealDark, fontSize: "0.82rem" },
+  lockedTag: {
+    marginLeft: "0.3rem",
+    padding: "0.05rem 0.3rem",
+    borderRadius: 4,
+    backgroundColor: colors.tealSoft,
+    color: colors.tealDark,
+    fontSize: "0.62rem",
+    fontWeight: 700,
+    letterSpacing: "0.03em",
+    textTransform: "uppercase",
+    whiteSpace: "nowrap",
+    display: "inline-block",
+  },
+  lockedSaleType: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: "0.5rem",
+    padding: "0.5rem 0.85rem",
+    marginBottom: "0.6rem",
+    borderRadius: 8,
+    backgroundColor: colors.tealSoft,
+    border: `1px solid ${colors.tealLine}`,
+    color: colors.tealDark,
+    fontSize: "0.82rem",
+  },
   lockedSaleTypeIcon: { fontSize: "0.85rem" },
   lockedSaleTypeHint: { color: colors.tealDark, opacity: 0.8, fontSize: "0.75rem" },
 
   // ── Step labels + scenario picker grid (same as StandaloneInvoiceForm) ──
-  stepLabel: { display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.95rem", fontWeight: 700, color: colors.textPrimary, marginBottom: "0.4rem" },
-  stepNum: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: 22, height: 22, borderRadius: "50%", backgroundColor: colors.blue, color: colors.white, fontSize: "0.78rem", fontWeight: 800, flexShrink: 0 },
-  stepHint: { margin: "0 0 0.6rem 30px", fontSize: "0.78rem", color: colors.textSecondary, lineHeight: 1.4 },
+  stepLabel: {
+    display: "flex",
+    alignItems: "center",
+    gap: "0.5rem",
+    fontSize: "0.95rem",
+    fontWeight: 700,
+    color: colors.textPrimary,
+    marginBottom: "0.4rem",
+  },
+  stepNum: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: 22,
+    height: 22,
+    borderRadius: "50%",
+    backgroundColor: colors.blue,
+    color: colors.white,
+    fontSize: "0.78rem",
+    fontWeight: 800,
+    flexShrink: 0,
+  },
+  stepHint: {
+    margin: "0 0 0.6rem 30px",
+    fontSize: "0.78rem",
+    color: colors.textSecondary,
+    lineHeight: 1.4,
+  },
   // Collapsible Step 1 (FBR Scenario picker) — clickable header bar that
   // shows the auto-defaulted scenario summary and toggles the card grid.
   // Mirrors StandaloneInvoiceForm so the two creation flows feel identical.
@@ -2342,10 +3343,17 @@ const styles = {
   },
   // The scenario was set from the goods' own records, not by the operator.
   scenarioAutoNote: {
-    display: "flex", gap: "0.45rem", alignItems: "flex-start",
-    margin: "0.45rem 0 0", padding: "0.5rem 0.75rem",
-    border: `1px solid ${colors.blue}33`, background: colors.infoSoft, borderRadius: 8,
-    fontSize: "0.8rem", lineHeight: 1.4, color: colors.textPrimary,
+    display: "flex",
+    gap: "0.45rem",
+    alignItems: "flex-start",
+    margin: "0.45rem 0 0",
+    padding: "0.5rem 0.75rem",
+    border: `1px solid ${colors.blue}33`,
+    background: colors.infoSoft,
+    borderRadius: 8,
+    fontSize: "0.8rem",
+    lineHeight: 1.4,
+    color: colors.textPrimary,
   },
   scenarioCollapseBody: {
     marginTop: "0.65rem",
@@ -2354,22 +3362,103 @@ const styles = {
     border: `1px solid ${colors.cardBorder}`,
     backgroundColor: colors.white,
   },
-  warnAlert: { display: "flex", alignItems: "center", gap: "0.5rem", padding: "0.65rem 0.85rem", borderRadius: 8, backgroundColor: colors.cautionSoft, border: `1px solid ${colors.warn}30`, color: colors.warn, fontSize: "0.85rem" },
-  scenarioGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: "0.6rem", marginTop: "0.25rem" },
-  scenarioCard: { textAlign: "left", padding: "0.7rem 0.85rem", borderRadius: 10, border: "2px solid", cursor: "pointer", display: "flex", flexDirection: "column", gap: "0.3rem", transition: "all 0.15s", backgroundColor: colors.white, fontFamily: "inherit" },
+  warnAlert: {
+    display: "flex",
+    alignItems: "center",
+    gap: "0.5rem",
+    padding: "0.65rem 0.85rem",
+    borderRadius: 8,
+    backgroundColor: colors.cautionSoft,
+    border: `1px solid ${colors.warn}30`,
+    color: colors.warn,
+    fontSize: "0.85rem",
+  },
+  scenarioGrid: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
+    gap: "0.6rem",
+    marginTop: "0.25rem",
+  },
+  scenarioCard: {
+    textAlign: "left",
+    padding: "0.7rem 0.85rem",
+    borderRadius: 10,
+    border: "2px solid",
+    cursor: "pointer",
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.3rem",
+    transition: "all 0.15s",
+    backgroundColor: colors.white,
+    fontFamily: "inherit",
+  },
   scenarioCardHeader: { display: "flex", justifyContent: "space-between", alignItems: "center" },
-  scenarioCode: { fontWeight: 800, fontSize: "0.95rem", color: colors.blue, fontFamily: "monospace" },
-  scenarioSaleType: { fontSize: "0.82rem", color: colors.textPrimary, fontWeight: 600, lineHeight: 1.25 },
+  scenarioCode: {
+    fontWeight: 800,
+    fontSize: "0.95rem",
+    color: colors.blue,
+    fontFamily: "monospace",
+  },
+  scenarioSaleType: {
+    fontSize: "0.82rem",
+    color: colors.textPrimary,
+    fontWeight: 600,
+    lineHeight: 1.25,
+  },
   scenarioRate: { fontSize: "0.74rem", color: colors.textSecondary },
   scenarioBadges: { display: "flex", flexWrap: "wrap", gap: "0.25rem", marginTop: "0.15rem" },
-  scenarioBadge: { fontSize: "0.65rem", padding: "0.1rem 0.4rem", borderRadius: 4, fontWeight: 700, letterSpacing: "0.02em" },
+  scenarioBadge: {
+    fontSize: "0.65rem",
+    padding: "0.1rem 0.4rem",
+    borderRadius: 4,
+    fontWeight: 700,
+    letterSpacing: "0.02em",
+  },
   badgeBlue: { backgroundColor: colors.infoSoft, color: colors.blue },
   badgeOrange: { backgroundColor: colors.warnSoft, color: colors.warn },
   badgePurple: { backgroundColor: colors.violetSoft, color: colors.violetInk },
 
   // ── Inline create buttons (next to Buyer dropdown + per-row Item Type) ──
   inlineRow: { display: "flex", gap: "0.5rem", alignItems: "stretch", flexWrap: "wrap" },
-  inlineAddBtn: { display: "inline-flex", alignItems: "center", gap: "0.3rem", padding: "0.45rem 0.75rem", borderRadius: 6, border: `1px solid ${colors.blue}`, backgroundColor: colors.white, color: colors.blue, fontSize: "0.8rem", fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" },
-  tinyAddBtn: { display: "inline-flex", alignItems: "center", justifyContent: "center", padding: "0.25rem", borderRadius: 6, border: `1px solid ${colors.blue}`, backgroundColor: colors.white, color: colors.blue, cursor: "pointer", flexShrink: 0 },
-  bulkClearBtn: { display: "inline-flex", alignItems: "center", gap: "0.3rem", padding: "0.35rem 0.7rem", borderRadius: 6, border: `1px solid ${colors.danger}`, backgroundColor: colors.white, color: colors.danger, fontSize: "0.78rem", fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 },
+  inlineAddBtn: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "0.3rem",
+    padding: "0.45rem 0.75rem",
+    borderRadius: 6,
+    border: `1px solid ${colors.blue}`,
+    backgroundColor: colors.white,
+    color: colors.blue,
+    fontSize: "0.8rem",
+    fontWeight: 600,
+    cursor: "pointer",
+    whiteSpace: "nowrap",
+  },
+  tinyAddBtn: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: "0.25rem",
+    borderRadius: 6,
+    border: `1px solid ${colors.blue}`,
+    backgroundColor: colors.white,
+    color: colors.blue,
+    cursor: "pointer",
+    flexShrink: 0,
+  },
+  bulkClearBtn: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "0.3rem",
+    padding: "0.35rem 0.7rem",
+    borderRadius: 6,
+    border: `1px solid ${colors.danger}`,
+    backgroundColor: colors.white,
+    color: colors.danger,
+    fontSize: "0.78rem",
+    fontWeight: 600,
+    cursor: "pointer",
+    whiteSpace: "nowrap",
+    flexShrink: 0,
+  },
 };
