@@ -124,13 +124,13 @@ def main() -> int:
     stamp = datetime.now().strftime("%m%d%H%M%S")
     companies: list[int] = []
 
-    def mk_company(label):
+    def mk_company(label, tracking=True):
         s, co = api("POST", "/api/companies", {
             "name": f"ZZ Rate {label} {stamp}",
             "startingChallanNumber": 1, "startingInvoiceNumber": 1,
             "startingCreditNoteNumber": 1, "startingDebitNoteNumber": 1,
             "startingPurchaseBillNumber": 1, "startingGoodsReceiptNumber": 1,
-            "fbrEnabled": False, "inventoryTrackingEnabled": True, "enableGl": False,
+            "fbrEnabled": False, "inventoryTrackingEnabled": tracking, "enableGl": False,
         })
         assert s in (200, 201), f"company create failed {s} {co}"
         companies.append(co["id"])
@@ -464,6 +464,80 @@ def main() -> int:
         check("overridden bills are flagged in the list", len(flagged) >= 1, f"{len(flagged)} of {len(items)}")
         check("every flagged bill carries its reason",
               all((i.get("taxRateOverrideReason") or "").strip() for i in flagged), "")
+
+        # ══ Suite 8 — a company that keeps no stock ══════════════════════════
+        # Inventory tracking off: no GD or opening records, so the item's own
+        # sale type is its rate (SRO 297 = 25%, standard = 18%), one rate per
+        # bill, and nothing ever moves stock.
+        print("\n-- Suite 8: no-stock company: the rate is the item's sale type --")
+        cid_n = mk_company("NoStock", tracking=False)
+        s, client_n = api("POST", "/api/clients", {"companyId": cid_n, "name": f"ZZ Buyer N {stamp}",
+                                                   "registrationType": "Unregistered"})
+        assert s in (200, 201), f"client n {s} {client_n}"
+
+        def mk_item_n(label, hs, sale_type):
+            s, it = api("POST", "/api/itemtypes", {
+                "name": f"ZZ N {label} {stamp}", "hsCode": hs, "uom": "Pcs", "saleType": sale_type,
+                "companyId": cid_n, "isFavorite": True,
+            }, params={"companyId": cid_n})
+            assert s in (200, 201), f"item n {label} {s} {it}"
+            return it["id"]
+
+        N25 = mk_item_n("sro297", HS_A, "Goods as per SRO.297(|)/2023")
+        N18 = mk_item_n("standard", HS_C, "Goods at Standard Rate (default)")
+        NBL = mk_item_n("blank", HS_D, None)
+        NEX = mk_item_n("exempt", HS_F, "Exempt Goods")
+        names.update({N25: "N25", N18: "N18", NBL: "NBL", NEX: "NEX"})
+
+        s, rows = api("GET", f"/api/invoices/company/{cid_n}/imported-tax-rates",
+                      params={"itemTypeIds": f"{N25},{N18},{NBL},{NEX}", "billRate": 18})
+        vn = {r["itemTypeId"]: r for r in (rows or [])} if s == 200 else {}
+        check("SRO 297 sale type -> 25%", vn.get(N25, {}).get("rate") == 25, str(vn.get(N25)))
+        check("...cited as its sale type", vn.get(N25, {}).get("source") == "its sale type", str(vn.get(N25)))
+        check("standard sale type -> 18%", vn.get(N18, {}).get("rate") == 18, str(vn.get(N18)))
+        check("blank sale type -> the company default, 18%", vn.get(NBL, {}).get("rate") == 18, str(vn.get(NBL)))
+        check("exempt sale type -> no rate", vn.get(NEX, {}).get("rate") is None, str(vn.get(NEX)))
+
+        def warning_n(rate, item):
+            s, rr = api("GET", f"/api/invoices/company/{cid_n}/imported-tax-rates",
+                        params={"itemTypeIds": str(item), "billRate": rate})
+            row = (rr or [{}])[0] if s == 200 and rr else {}
+            return row.get("warning")
+
+        w = warning_n(18, N25)
+        check("a 25% item on an 18% bill is ENFORCED", bool(w) and w.get("enforce") is True, str(w))
+        check("...and says to use separate invoices", bool(w) and "separate invoices" in w["message"],
+              w["message"] if w else "")
+        check("a 25% item on a 0% bill says nothing (the regime is the operator's)", warning_n(0, N25) is None)
+        check("a 25% item on a 25% bill says nothing", warning_n(25, N25) is None)
+
+        def standalone_n(lines, rate):
+            return api("POST", "/api/invoices/standalone", {
+                "companyId": cid_n, "clientId": client_n["id"], "date": today(), "gstRate": rate,
+                "items": [{"description": f"ZZ {names[i]}", "quantity": 3, "unitPrice": 1000,
+                           "UOM": "Pcs", "itemTypeId": i} for i in lines]})
+
+        s, r = standalone_n([N25], 18)
+        check("a 25% item billed at 18% is refused", s == 400, f"{s} {err_of(r)[:90]}")
+        s, r = standalone_n([N25, N18], 25)
+        check("an 18% and a 25% item on one bill are refused", s == 400, f"{s} {err_of(r)[:90]}")
+        s, b25 = standalone_n([N25], 25)
+        check("a 25% item at 25% saves", s in (200, 201), f"{s} {err_of(b25)[:90]}")
+        if s in (200, 201):
+            check("...charging 25% sales tax", abs(float(b25.get("gstAmount") or 0) - 750) < 0.01,
+                  str(b25.get("gstAmount")))
+        s, b18 = standalone_n([N18, NBL], 18)
+        check("18% items at 18% save, with nothing in stock", s in (200, 201), f"{s} {err_of(b18)[:90]}")
+
+        s, mv = api("GET", f"/api/stock/company/{cid_n}/movements", params={"page": 1, "pageSize": 50})
+        n_mv = (mv or {}).get("totalCount", len((mv or {}).get("items") or [])) if isinstance(mv, dict) else None
+        check("no stock movement is written", s == 200 and n_mv == 0, f"{s} {n_mv}")
+        s, pr = api("GET", f"/api/invoices/company/{cid_n}/stock-pricing",
+                    params={"itemTypeIds": f"{N25},{N18}"})
+        check("no line is priced from stock", s == 200 and pr == [], f"{s} {pr}")
+        s, pr = api("GET", f"/api/invoices/company/{cid}/stock-pricing", params={"itemTypeIds": str(A)})
+        check("a company that keeps stock still prices from it",
+              s == 200 and len(pr or []) == 1 and pr[0].get("canPrice") is True, f"{s} {pr}")
 
     finally:
         for c in companies:

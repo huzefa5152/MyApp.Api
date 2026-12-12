@@ -295,6 +295,29 @@ namespace MyApp.Api.Services.Implementations
             var result = new Dictionary<int, ImportedTaxRate.Verdict>();
             if (ids is { Count: 0 }) return result;
 
+            // A company that keeps no stock has no GD or opening records: the
+            // item's own sale type says its rate (18% standard, 25% SRO 297).
+            // With no ids there is nothing to list -- the pickers already keep
+            // SRO 297 items under SN024 by their sale type.
+            var company = await _context.Companies.AsNoTracking()
+                .FirstOrDefaultAsync(c => c.Id == companyId);
+            if (company is { InventoryTrackingEnabled: false })
+            {
+                if (ids == null) return result;
+                var items = await _context.ItemTypes.AsNoTracking()
+                    .Where(it => ids.Contains(it.Id))
+                    .Select(it => new { it.Id, it.HSCode, it.SaleType })
+                    .ToListAsync();
+                foreach (var it in items)
+                {
+                    var rate = ImportedTaxRate.RateOfSaleType(FbrSaleTypeDefaults.Resolve(it.SaleType, company));
+                    if (rate == null) continue;
+                    result[it.Id] = ImportedTaxRate.Resolve(it.Id, it.HSCode,
+                        new[] { new ImportedTaxRate.Evidence(ImportedTaxRate.EvidenceKind.SaleType, rate.Value) });
+                }
+                return result;
+            }
+
             var openingQ = _context.OpeningStockBalances.AsNoTracking()
                 .Where(o => o.CompanyId == companyId && o.SalesTaxRate > 0m);
             // GD lines of THIS company's consignments only. An Ambiguous line matched

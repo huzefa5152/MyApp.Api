@@ -33,7 +33,11 @@ import { descriptionAfterPick, autoDescription } from "../utils/lineDescription"
 import { lineStock } from "../utils/lineStock";
 import NewItemChip from "./NewItemChip";
 import { itemTypesForBook, BOOK_BILL } from "../utils/itemTypeBooks";
-import { matchesScenarioSaleType, DEFAULT_SALE_TYPE } from "../utils/saleType";
+import {
+  matchesScenarioSaleType,
+  fitsNoStockFullRateBill,
+  DEFAULT_SALE_TYPE,
+} from "../utils/saleType";
 import TaxRateNotice from "./TaxRateNotice";
 import BillStep from "./bill/BillStep";
 import BillChecklist from "./bill/BillChecklist";
@@ -563,6 +567,8 @@ export default function InvoiceForm({
   // narrows it to item types with no HS code exactly as the standalone form
   // does -- the challan route must not be a way round the split.
   const overlayOn = !!company?.inventoryOverlayEnabled;
+  // A company that keeps no stock: each item's rate is its sale type.
+  const noStock = company?.inventoryTrackingEnabled === false;
   // filteredItemTypes is defined below the bill's lines (allItems), which it needs.
 
   // When operator picks a scenario, snap the GST Rate to that scenario's
@@ -818,9 +824,18 @@ export default function InvoiceForm({
       (it) =>
         matchesScenarioSaleType(it, chosenScenario.saleType) ||
         onBill.has(Number(it.id)) ||
-        rateCheck.importedAtRate.has(Number(it.id)),
+        rateCheck.importedAtRate.has(Number(it.id)) ||
+        (noStock && fitsNoStockFullRateBill(it, chosenScenario)),
     );
-  }, [itemTypes, chosenScenario, overlayOn, pickedItemIds, rateCheck.importedAtRate, outsideFbr]);
+  }, [
+    itemTypes,
+    chosenScenario,
+    overlayOn,
+    pickedItemIds,
+    rateCheck.importedAtRate,
+    outsideFbr,
+    noStock,
+  ]);
 
   // One click to the scenario whose rate the goods came in at. This form has no
   // per-line SRO fields: the server fills the scenario's SRO schedule and serial

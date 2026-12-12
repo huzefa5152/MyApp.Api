@@ -56,7 +56,11 @@ import BillTaxTreatmentField, {
   outsideFbrScenario,
 } from "./BillTaxTreatmentField";
 import { itemTypesForBook, BOOK_BILL } from "../utils/itemTypeBooks";
-import { matchesScenarioSaleType, DEFAULT_SALE_TYPE } from "../utils/saleType";
+import {
+  matchesScenarioSaleType,
+  fitsNoStockFullRateBill,
+  DEFAULT_SALE_TYPE,
+} from "../utils/saleType";
 import BulkItemTypeBar from "./BulkItemTypeBar";
 import AccountSelect from "./AccountSelect";
 import LookupAutocomplete from "./LookupAutocomplete";
@@ -1047,6 +1051,8 @@ export default function StandaloneInvoiceForm({
   // types with no HS code; the HS-coded ones belong to the invoice that gets
   // filed. With the overlay off this is the identical list as before.
   const overlayOn = !!company?.inventoryOverlayEnabled;
+  // A company that keeps no stock: each item's rate is its sale type.
+  const noStock = company?.inventoryTrackingEnabled === false;
   const filteredItemTypes = useMemo(() => {
     const forBook = itemTypesForBook(itemTypes, overlayOn, BOOK_BILL);
     // The scenario's sale-type filter belongs to the FILED book. It exists to
@@ -1068,9 +1074,18 @@ export default function StandaloneInvoiceForm({
       (t) =>
         matchesScenarioSaleType(t, chosenScenario.saleType) ||
         onBill.has(Number(t.id)) ||
-        rateCheck.importedAtRate.has(Number(t.id)),
+        rateCheck.importedAtRate.has(Number(t.id)) ||
+        (noStock && fitsNoStockFullRateBill(t, chosenScenario)),
     );
-  }, [itemTypes, chosenScenario, overlayOn, pickedItemIds, rateCheck.importedAtRate, outsideFbr]);
+  }, [
+    itemTypes,
+    chosenScenario,
+    overlayOn,
+    pickedItemIds,
+    rateCheck.importedAtRate,
+    outsideFbr,
+    noStock,
+  ]);
 
   // One click to the scenario whose rate the goods came in at -- offered only
   // when every item with a record agrees on one rate AND exactly one scenario
@@ -1772,8 +1787,10 @@ export default function StandaloneInvoiceForm({
           <div style={{ minWidth: 0 }}>
             <h5 style={formStyles.title}>New invoice — without challan</h5>
             <div style={styles.headerSub}>
-              An invoice straight from stock: the goods leave inventory when you save. Each step
-              turns green when it is complete.
+              {noStock
+                ? "An invoice without a challan. This company keeps no stock, so nothing leaves inventory."
+                : "An invoice straight from stock: the goods leave inventory when you save."}{" "}
+              Each step turns green when it is complete.
             </div>
           </div>
           <button style={formStyles.closeButton} onClick={onClose}>
@@ -2302,7 +2319,9 @@ export default function StandaloneInvoiceForm({
                       help={
                         overlayOn
                           ? "Add each item the customer ordered, with the quantity and price agreed."
-                          : "Find each item by name or HS code. Type the Line Total and the quantity and rate are worked out from stock at cost; with no stock on hand, type the quantity and rate. A line marked in red came in at a different sales tax rate."
+                          : noStock
+                            ? "Find each item by name or HS code, and type the quantity and rate. The item's sale type sets the tax rate: 18%, or 25% for goods in SRO 297(I)/2023."
+                            : "Find each item by name or HS code. Type the Line Total and the quantity and rate are worked out from stock at cost; with no stock on hand, type the quantity and rate. A line marked in red came in at a different sales tax rate."
                       }
                     >
                       {chosenScenario && !outsideFbr && (

@@ -1246,7 +1246,16 @@ what refuses.
   Sectors has no SN008 (3rd Schedule); it arrives with FMCG or Wholesale /
   Retails. FBR's own portal lists the scenarios it has ASSIGNED a taxpayer, which
   can be narrower than the matrix — adding a sector here does not assign it there.
-- Suite: `scripts/test_imported_tax_rate.py` (56 checks; the GD-line cases need
+- **A company that keeps NO stock** (`InventoryTrackingEnabled` off, 2026-12-13,
+  maintainer's decision: the existing switch, not a new one) has no GD or
+  opening records, so `StockService.GetImportedTaxRatesAsync` reads the item's
+  SALE TYPE instead (`ImportedTaxRate.RateOfSaleType`: SRO 297(I)/2023 = 25%,
+  standard or blank = 18%, any other regime = no rate) and the same guard holds
+  one full rate per bill. `stock-pricing` answers an empty list for it, so no
+  line is priced from stock. Under SN001 / SN024 its pickers offer both kinds
+  (`utils/saleType.fitsNoStockFullRateBill`) and the scenario follows the item
+  picked. Suite 8 of the rate suite.
+- Suite: `scripts/test_imported_tax_rate.py` (78 checks; the GD-line cases need
   `--db`).
 
 ### 5b-14. Every bill screen is built from the same steps (2026-09-24)
@@ -2660,7 +2669,7 @@ them can be resolved from FBR.
 | FBR cancellation + reversal releases challans | `python scripts/test_fbr_cancellation.py --db "<conn>"` | `26/26 checks passed` |
 | FBR sandbox E2E (Importer + Exporter, scenario matrix) | `python scripts/test_fbr_sandbox_e2e.py --fbr-token <sandbox>` | see the suite banner; skips every live suite without a token |
 | FBR permissions (validate / submit / reset are separate) | `python scripts/test_fbr_rbac.py --fbr-token <sandbox>` | `18/18 checks passed` |
-| Billing at the rate the goods came in at (evidence, refuse vs advise, override, picker, isolation) | `python scripts/test_imported_tax_rate.py` (add `--db "<conn>"` for the GD-line cases) | `56/56 checks passed` (with `--db`) |
+| Billing at the rate the goods came in at (evidence, refuse vs advise, override, picker, isolation) | `python scripts/test_imported_tax_rate.py` (add `--db "<conn>"` for the GD-line cases) | `78/78 checks passed` (with `--db`) |
 | Bill screens' shared checklist + totals rows (offline) | `node scripts/test_bill_entry.mjs` | `24/24 checks passed` |
 | One Invoices screen: descriptions, new items on save, stock guard, MCP prepare_bill, retired Bill print type | `python scripts/test_importer_invoice_screen.py --base <url>` | `112/112 importer invoice screen checks passed` (incl. the customer PO on filed and unfiled invoices) |
 | Invoice screen decisions (offline): description fill, stock before save, card/table actions, FBR chip | `node scripts/test_invoice_screen.mjs` | `69/69 checks passed` |

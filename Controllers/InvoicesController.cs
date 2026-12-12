@@ -427,7 +427,9 @@ namespace MyApp.Api.Controllers
                 .Distinct()
                 .Take(200)
                 .ToList();
-            if (ids.Count == 0)
+            // A company that keeps no stock prices nothing from stock: the
+            // forms then fall back to quantity x rate typed by hand.
+            if (ids.Count == 0 || !await _stock.IsTrackingEnabledAsync(companyId))
                 return Ok(new List<StockLinePricingDto>());
 
             // Division-restricted users see their own divisions' movements only,

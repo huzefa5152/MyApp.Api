@@ -34,11 +34,35 @@ namespace MyApp.Api.Helpers
     /// This is the ONE place the rule and its wording live. The bill forms, the
     /// server's create / update guard and the bill list all read it, so what
     /// warns is what blocks.
+    ///
+    /// A company that keeps NO stock (<c>Company.InventoryTrackingEnabled</c>
+    /// off) has no GD lines or openings to read, so its evidence is the item's
+    /// own SALE TYPE instead (<see cref="RateOfSaleType"/>): SRO 297(I)/2023 is
+    /// 25%, the standard rate 18%. The same check then holds one rate per bill.
     /// </summary>
     public static class ImportedTaxRate
     {
         // No zero value: a default(Evidence) must never read as a GD.
-        public enum EvidenceKind { Gd = 1, Opening = 2, Received = 3 }
+        public enum EvidenceKind { Gd = 1, Opening = 2, Received = 3, SaleType = 4 }
+
+        /// <summary>Source text of a verdict read from the item's sale type.</summary>
+        public const string SaleTypeSource = "its sale type";
+
+        /// <summary>
+        /// The full rate a sale type carries: 25% for SRO 297(I)/2023 (FBR spells
+        /// it "Goods as per SRO.297(|)/2023", pipe and all), 18% for the standard
+        /// rate. Null for every other regime (exempt, reduced, 3rd Schedule...),
+        /// which the operator chooses per sale. Pass the RESOLVED sale type
+        /// (<see cref="FbrSaleTypeDefaults.Resolve"/>), so a blank one counts as
+        /// the company default.
+        /// </summary>
+        public static decimal? RateOfSaleType(string? saleType)
+        {
+            var t = (saleType ?? "").Trim().ToLowerInvariant();
+            if (t.Contains("297") && t.Contains("2023")) return 25m;
+            if (t.StartsWith("goods at standard rate")) return 18m;
+            return null;
+        }
 
         /// <summary>One record of the rate this company's goods came in at.</summary>
         public readonly record struct Evidence(
@@ -145,6 +169,14 @@ namespace MyApp.Api.Helpers
 
             if (verdict.Rate is not { } rate || rate == billRate) return null;
 
+            if (verdict.Source == SaleTypeSource && FullRates.Contains(rate) && FullRates.Contains(billRate))
+                return new Finding(true,
+                    $"{name} is taxed at {Pct(rate)} by its sale type, but this bill charges {Pct(billRate)}. " +
+                    "Bill 18% and 25% items on separate invoices.");
+            // Any other regime (exempt, reduced...) is the operator's choice
+            // for this sale; a sale type alone says nothing against it.
+            if (verdict.Source == SaleTypeSource) return null;
+
             if (verdict.HsConflict != null)
                 return new Finding(false,
                     $"{name}: stock records say {Pct(rate)}, but {verdict.HsConflict} — check the item " +
@@ -178,6 +210,7 @@ namespace MyApp.Api.Helpers
                     ? $"GD {g.GdNumber!.Trim()} of {d.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture)}"
                     : $"GD {g.GdNumber!.Trim()}";
 
+            if (atRate.Any(e => e.Kind == EvidenceKind.SaleType)) return SaleTypeSource;
             if (atRate.Any(e => e.Kind == EvidenceKind.Opening)) return "opening stock";
             return "stock received";
         }

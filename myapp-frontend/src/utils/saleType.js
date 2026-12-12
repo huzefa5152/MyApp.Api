@@ -27,3 +27,22 @@ export function matchesScenarioSaleType(itemType, scenarioSaleType) {
   if (!target || !own || own === DEFAULT_SALE_TYPE.toLowerCase()) return true;
   return own === target;
 }
+
+/**
+ * True when a company that keeps no stock may pick this item on a bill under
+ * `scenario`. Such a company has no GD records, so an item's rate is its own
+ * sale type (server: Helpers/ImportedTaxRate.RateOfSaleType): SRO 297(I)/2023
+ * is 25%, the standard rate 18%. Under either full-rate scenario both kinds
+ * stay in the picker, and the bill's scenario follows the item picked
+ * (hooks/useScenarioFollowsGoods); the server keeps one rate per bill.
+ */
+export function fitsNoStockFullRateBill(itemType, scenario) {
+  const rate = Number(scenario?.defaultRate);
+  if (rate !== 18 && rate !== 25) return false;
+  const own = (itemType?.saleType || "").trim().toLowerCase();
+  return (
+    !own ||
+    own.startsWith("goods at standard rate") ||
+    (own.includes("297") && own.includes("2023"))
+  );
+}

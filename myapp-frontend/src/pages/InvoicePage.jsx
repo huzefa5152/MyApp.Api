@@ -457,7 +457,10 @@ export default function InvoicePage({ mode = "invoices" }) {
       !requireSO && {
         key: "direct",
         label: "Without challan",
-        hint: "Bill straight from stock.",
+        hint:
+          selectedCompany?.inventoryTrackingEnabled === false
+            ? "Bill items without a challan."
+            : "Bill straight from stock.",
         open: () => setShowStandaloneForm(true),
       },
   ].filter(Boolean);
