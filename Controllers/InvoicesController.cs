@@ -8,6 +8,7 @@ using MyApp.Api.DTOs;
 using MyApp.Api.Helpers;
 using MyApp.Api.Middleware;
 using MyApp.Api.Services.Interfaces;
+using MyApp.Api.Services.Tax;
 
 namespace MyApp.Api.Controllers
 {
@@ -332,6 +333,32 @@ namespace MyApp.Api.Controllers
                 .Where(v => v.IsUnambiguous && v.Rate == rate)
                 .Select(v => v.ItemTypeId)
                 .OrderBy(id => id)
+                .ToList());
+        }
+
+        /// <summary>
+        /// The percentage rates FBR publishes for a scenario's sale type on the
+        /// invoice's date, so a reduced-rate invoice (SN005: solar panels at 10%,
+        /// say) can carry the rate the goods are taxed at instead of the
+        /// scenario's headline 5%. Read from FBR, never typed in a list here
+        /// (CLAUDE.md §10: never guess a rate). Fixed amounts ("Rs.700/MT") are
+        /// left out: an invoice's GST rate is a percentage. Empty when FBR
+        /// cannot be asked; the form then lets the operator type the rate.
+        /// </summary>
+        [HttpGet("company/{companyId}/scenario-rates")]
+        [HasAnyPermission("bills.manage.create", "bills.manage.create.standalone", "bills.manage.update")]
+        [AuthorizeCompany]
+        public async Task<ActionResult<List<ScenarioRateDto>>> GetScenarioRates(
+            int companyId, [FromQuery] string? scenario, [FromQuery] DateTime? date)
+        {
+            var sc = TaxScenarios.Find(scenario);
+            if (sc == null) return Ok(new List<ScenarioRateDto>());
+            var rates = await _fbr.GetRatesForSaleTypeAsync(companyId, sc.SaleType, date?.Date ?? PakistanClock.Today);
+            return Ok(rates
+                .Where(r => r.RATE_VALUE > 0m && (r.RATE_DESC ?? "").Trim().EndsWith('%'))
+                .GroupBy(r => r.RATE_VALUE)
+                .Select(g => new ScenarioRateDto { Value = g.Key, Description = g.First().RATE_DESC.Trim() })
+                .OrderBy(r => r.Value)
                 .ToList());
         }
 

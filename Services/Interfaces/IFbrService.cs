@@ -65,6 +65,9 @@ namespace MyApp.Api.Services.Interfaces
 
         // Reference APIs v2 (V1.12 §5.7–§5.10)
         Task<List<FbrSaleTypeRateDto>> GetSaleTypeRatesAsync(int companyId, string date, int transTypeId, int provinceId);
+        /// <summary>The rates FBR publishes for a sale type on a date, in the
+        /// company's province; empty when FBR cannot be asked.</summary>
+        Task<List<FbrSaleTypeRateDto>> GetRatesForSaleTypeAsync(int companyId, string saleType, DateTime date);
         Task<List<FbrSRODto>> GetSROScheduleAsync(int companyId, int rateId, string date, int provinceId);
         Task<List<FbrSROItemDto>> GetSROItemsAsync(int companyId, string date, int sroId);
         Task<List<FbrUOMDto>> GetHSCodeUOMAsync(int companyId, string hsCode, int annexureId);

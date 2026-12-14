@@ -1098,6 +1098,14 @@
     /// What the company's own records say about one item's sales tax rate,
     /// measured against the rate the bill form is about to charge.
     /// </summary>
+    /// <summary>One rate FBR publishes for a scenario's sale type: the value
+    /// the invoice carries, and FBR's own wording of it.</summary>
+    public class ScenarioRateDto
+    {
+        public decimal Value { get; set; }
+        public string Description { get; set; } = "";
+    }
+
     public class ImportedTaxRateDto
     {
         public int ItemTypeId { get; set; }

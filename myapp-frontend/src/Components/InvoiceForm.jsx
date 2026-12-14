@@ -36,6 +36,7 @@ import { itemTypesForBook, BOOK_BILL } from "../utils/itemTypeBooks";
 import {
   matchesScenarioSaleType,
   fitsNoStockFullRateBill,
+  isReducedRateScenario,
   DEFAULT_SALE_TYPE,
 } from "../utils/saleType";
 import TaxRateNotice from "./TaxRateNotice";
@@ -51,6 +52,7 @@ import {
   salesTaxBase,
 } from "../utils/billEntry";
 import useImportedTaxRates from "../hooks/useImportedTaxRates";
+import ScenarioRateField from "./bill/ScenarioRateField";
 import useScenarioFollowsGoods from "../hooks/useScenarioFollowsGoods";
 import BillTaxTreatmentField, {
   isOutsideFbr,
@@ -2791,36 +2793,53 @@ export default function InvoiceForm({
                               display: outsideFbr ? "none" : undefined,
                             }}
                           >
-                            <label style={{ ...styles.label, whiteSpace: "nowrap" }}>
-                              GST Rate (%)
-                              {chosenScenario && (
-                                <span
-                                  style={styles.lockedTag}
-                                  title={`Locked by ${chosenScenario.code}`}
-                                >
-                                  🔒 locked
-                                </span>
-                              )}
-                            </label>
-                            <input
-                              type="number"
-                              style={{
-                                ...styles.input,
-                                backgroundColor: chosenScenario ? colors.infoTint : colors.inputBg,
-                                cursor: chosenScenario ? "not-allowed" : "text",
-                              }}
-                              value={gstRate}
-                              onChange={(e) => setGstRate(e.target.value)}
-                              readOnly={!!chosenScenario}
-                              title={
-                                chosenScenario
-                                  ? `Locked by ${chosenScenario.code}. Switch scenario to change.`
-                                  : ""
-                              }
-                              min={0}
-                              max={100}
-                              step={0.5}
-                            />
+                            {isReducedRateScenario(chosenScenario) ? (
+                              <ScenarioRateField
+                                companyId={companyId}
+                                scenario={chosenScenario}
+                                date={invoiceDate}
+                                value={gstRate}
+                                onChange={setGstRate}
+                                inputStyle={styles.input}
+                                labelStyle={styles.label}
+                                tagStyle={styles.lockedTag}
+                              />
+                            ) : (
+                              <>
+                                <label style={{ ...styles.label, whiteSpace: "nowrap" }}>
+                                  GST Rate (%)
+                                  {chosenScenario && (
+                                    <span
+                                      style={styles.lockedTag}
+                                      title={`Locked by ${chosenScenario.code}`}
+                                    >
+                                      🔒 locked
+                                    </span>
+                                  )}
+                                </label>
+                                <input
+                                  type="number"
+                                  style={{
+                                    ...styles.input,
+                                    backgroundColor: chosenScenario
+                                      ? colors.infoTint
+                                      : colors.inputBg,
+                                    cursor: chosenScenario ? "not-allowed" : "text",
+                                  }}
+                                  value={gstRate}
+                                  onChange={(e) => setGstRate(e.target.value)}
+                                  readOnly={!!chosenScenario}
+                                  title={
+                                    chosenScenario
+                                      ? `Locked by ${chosenScenario.code}. Switch scenario to change.`
+                                      : ""
+                                  }
+                                  min={0}
+                                  max={100}
+                                  step={0.5}
+                                />
+                              </>
+                            )}
                           </div>
                           <div style={{ flex: 1, minWidth: 140 }}>
                             <label style={styles.label}>Withholding Tax</label>

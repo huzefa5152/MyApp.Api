@@ -46,3 +46,13 @@ export function fitsNoStockFullRateBill(itemType, scenario) {
     (own.includes("297") && own.includes("2023"))
   );
 }
+
+/**
+ * True for a scenario whose sale type is "Goods at Reduced Rate" (SN005,
+ * SN028). FBR publishes many rates for it -- solar panels at 10%, say -- so
+ * the bill's GST rate is chosen from FBR's list (Components/bill/
+ * ScenarioRateField) rather than locked to the scenario's headline 5%.
+ */
+export function isReducedRateScenario(scenario) {
+  return (scenario?.saleType || "").trim().toLowerCase().includes("reduced rate");
+}

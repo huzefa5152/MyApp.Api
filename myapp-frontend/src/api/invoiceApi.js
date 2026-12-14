@@ -188,6 +188,10 @@ export const getImportedTaxRates = (companyId, itemTypeIds, billRate) =>
 export const getItemsImportedAt = (companyId, rate) =>
   httpClient.get(`/invoices/company/${companyId}/imported-tax-rates/items`, { params: { rate } });
 
+// The percentage rates FBR publishes for a scenario's sale type on a date.
+export const getScenarioRates = (companyId, scenario, date) =>
+  httpClient.get(`/invoices/company/${companyId}/scenario-rates`, { params: { scenario, date } });
+
 // A bill's lines with how much of each is still to be delivered, and the
 // challans already raised from it.
 export const getInvoiceChallanPlan = (invoiceId) =>

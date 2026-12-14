@@ -1768,6 +1768,7 @@ for path in [
     f"/api/invoices/company/{beta['id']}",
     f"/api/invoices/company/{beta['id']}/imported-tax-rates?billRate=18",
     f"/api/invoices/company/{beta['id']}/imported-tax-rates/items?rate=18",
+    f"/api/invoices/company/{beta['id']}/scenario-rates?scenario=SN005",
     f"/api/stock/company/{beta['id']}/onhand",
     f"/api/stock/company/{beta['id']}/tracked-itemtypes",
     f"/api/accounts/company/{beta['id']}/bank-cash",

@@ -185,41 +185,55 @@ namespace MyApp.Api.Services.Implementations
         {
             var fallback = $"{invoice.GSTRate:0.##}%";
             if (IsExemptSaleType(saleType)) return "Exempt";
-            if (string.IsNullOrWhiteSpace(saleType) || company.FbrProvinceCode == null) return fallback;
 
+            var rates = await LoadSaleTypeRatesAsync(company, saleType, invoice.Date);
+            if (rates == null || rates.Count == 0) return fallback;
+
+            // One published rate: it is the answer, whatever its shape.
+            if (rates.Count == 1) return rates[0].RATE_DESC;
+
+            // Several: the one whose value is the rate this invoice carries.
+            // Several fixed amounts and nothing matches -- the operator has to
+            // choose a slab. Keep today's behaviour and let FBR say so.
+            return rates.FirstOrDefault(r => r.RATE_VALUE == invoice.GSTRate)?.RATE_DESC ?? fallback;
+        }
+
+        /// <summary>
+        /// The rates FBR publishes for a sale type on a date, in the company's
+        /// province: the sale type is matched to FBR's transaction type, then
+        /// <c>SaleTypeToRate</c> lists its rates. Null when FBR cannot be asked
+        /// or does not know the sale type -- a reference lookup must never be
+        /// what stops a filing or a form. Used by the filing (above) and by the
+        /// invoice forms' rate choice under a reduced-rate scenario.
+        /// </summary>
+        private async Task<List<FbrSaleTypeRateDto>?> LoadSaleTypeRatesAsync(Company company, string? saleType, DateTime date)
+        {
+            if (string.IsNullOrWhiteSpace(saleType) || company.FbrProvinceCode == null) return null;
             try
             {
                 var types = await GetTransactionTypesAsync(company.Id);
                 var match = types.FirstOrDefault(t =>
                     string.Equals(SquashSpaces(t.TRANSACTION_DESC), SquashSpaces(saleType),
                                   StringComparison.OrdinalIgnoreCase));
-                if (match == null) return fallback;
+                if (match == null) return null;
 
                 // dd-MMM-yyyy, NOT ISO. An ISO date is not rejected -- it comes
                 // back as an EMPTY list, which reads as "this sale type has no
-                // rates" (CLAUDE.md §10). That silence is why these three
-                // scenarios looked unfixable.
-                var date = invoice.Date.ToString("dd-MMM-yyyy", CultureInfo.InvariantCulture);
-                var rates = await GetSaleTypeRatesAsync(
-                    company.Id, date, match.TRANSACTION_TYPE_ID, company.FbrProvinceCode.Value);
-                if (rates == null || rates.Count == 0) return fallback;
-
-                // One published rate: it is the answer, whatever its shape.
-                if (rates.Count == 1) return rates[0].RATE_DESC;
-
-                // Several: the one whose value is the rate this invoice carries.
-                var byValue = rates.FirstOrDefault(r => r.RATE_VALUE == invoice.GSTRate);
-                if (byValue != null) return byValue.RATE_DESC;
-
-                // Several fixed amounts and nothing matches -- the operator has
-                // to choose a slab. Keep today's behaviour and let FBR say so.
-                return fallback;
+                // rates" (CLAUDE.md §10).
+                return await GetSaleTypeRatesAsync(
+                    company.Id, date.ToString("dd-MMM-yyyy", CultureInfo.InvariantCulture),
+                    match.TRANSACTION_TYPE_ID, company.FbrProvinceCode.Value);
             }
             catch
             {
-                // A reference lookup must never be what stops a filing.
-                return fallback;
+                return null;
             }
+        }
+
+        public async Task<List<FbrSaleTypeRateDto>> GetRatesForSaleTypeAsync(int companyId, string saleType, DateTime date)
+        {
+            var company = await _companyRepo.GetByIdAsync(companyId);
+            return company == null ? new() : await LoadSaleTypeRatesAsync(company, saleType, date) ?? new();
         }
 
         /// <summary>FBR's own transaction descriptions are not tidy — padded

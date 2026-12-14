@@ -539,6 +539,33 @@ def main() -> int:
         check("a company that keeps stock still prices from it",
               s == 200 and len(pr or []) == 1 and pr[0].get("canPrice") is True, f"{s} {pr}")
 
+        # ══ Suite 9 — a reduced-rate scenario takes FBR's rate ═══════════════
+        # SN005 publishes many rates (solar panels are 10%, not the headline
+        # 5%). The list comes from FBR; without a token it is empty and the
+        # form lets the rate be typed. Either way the bill keeps the rate given.
+        print("\n-- Suite 9: reduced-rate scenario rates --")
+        s, rr = api("GET", f"/api/invoices/company/{cid_n}/scenario-rates",
+                    params={"scenario": "SN005", "date": today()})
+        check("the scenario rate list answers", s == 200 and isinstance(rr, list), f"{s} {rr}")
+        check("every listed rate is a percentage above zero",
+              all(float(r.get("value") or 0) > 0 and str(r.get("description", "")).strip().endswith("%")
+                  for r in (rr or [])), str(rr))
+        s, rr = api("GET", f"/api/invoices/company/{cid_n}/scenario-rates", params={"scenario": "SN999"})
+        check("an unknown scenario lists nothing", s == 200 and rr == [], f"{s} {rr}")
+        s, b10 = api("POST", "/api/invoices/standalone", {
+            "companyId": cid_n, "clientId": client_n["id"], "date": today(), "gstRate": 10,
+            "paymentTerms": "[SN005]",
+            "items": [{"description": "ZZ solar panel", "quantity": 2, "unitPrice": 1000, "UOM": "Pcs",
+                       "itemTypeId": NEX}]})
+        check("an invoice at 10% saves", s in (200, 201), f"{s} {err_of(b10)[:90]}")
+        if s in (200, 201):
+            check("...charging 10% sales tax", abs(float(b10.get("gstAmount") or 0) - 200) < 0.01,
+                  str(b10.get("gstAmount")))
+        if uname:
+            s1, _ = http("GET", f"/api/invoices/company/{cid_n}/scenario-rates", base, None,
+                         params={"scenario": "SN005"})
+            check("the rate list needs a login", s1 == 401, str(s1))
+
     finally:
         for c in companies:
             http("DELETE", f"/api/companies/{c}", base, tok)
