@@ -228,7 +228,10 @@ namespace MyApp.Api.Services.Tax
                 : scenario.DefaultSroScheduleNo;
             string? sroItem = !string.IsNullOrWhiteSpace(input.SroItemSerialNo)
                 ? input.SroItemSerialNo!.Trim()
-                : scenario.DefaultSroItemSerialNo;
+                // The default serial is for the scenario's own rate. At another
+                // one (solar panels, 10% under SN005) it names other goods and
+                // FBR refuses it [0078], so the line must carry its own.
+                : rate == scenario.DefaultRate ? scenario.DefaultSroItemSerialNo : null;
             if (!string.IsNullOrWhiteSpace(input.SroScheduleNo)
                 && !string.Equals(input.SroScheduleNo!.Trim(), scenario.DefaultSroScheduleNo,
                                   StringComparison.OrdinalIgnoreCase))

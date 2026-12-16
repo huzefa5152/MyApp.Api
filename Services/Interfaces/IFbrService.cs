@@ -68,6 +68,9 @@ namespace MyApp.Api.Services.Interfaces
         /// <summary>The rates FBR publishes for a sale type on a date, in the
         /// company's province; empty when FBR cannot be asked.</summary>
         Task<List<FbrSaleTypeRateDto>> GetRatesForSaleTypeAsync(int companyId, string saleType, DateTime date);
+        /// <summary>The SRO schedules, with their serials, FBR publishes for a
+        /// sale type at a rate; empty when FBR cannot be asked.</summary>
+        Task<List<ScenarioSroDto>> GetSroOptionsAsync(int companyId, string saleType, decimal rate, DateTime date);
         Task<List<FbrSRODto>> GetSROScheduleAsync(int companyId, int rateId, string date, int provinceId);
         Task<List<FbrSROItemDto>> GetSROItemsAsync(int companyId, string date, int sroId);
         Task<List<FbrUOMDto>> GetHSCodeUOMAsync(int companyId, string hsCode, int annexureId);

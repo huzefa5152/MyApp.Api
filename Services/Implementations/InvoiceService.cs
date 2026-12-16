@@ -394,6 +394,8 @@ namespace MyApp.Api.Services.Implementations
                     SaleType = ii.SaleType,
                     RateId = ii.RateId,
                     FixedNotifiedValueOrRetailPrice = ii.FixedNotifiedValueOrRetailPrice,
+                    SroScheduleNo = ii.SroScheduleNo,
+                    SroItemSerialNo = ii.SroItemSerialNo,
                     // Dual-book overlay (2026-05-11). Null when no overlay
                     // exists for this line — frontend treats the row above
                     // as both bill-mode and invoice-mode values. Non-null
@@ -2045,10 +2047,11 @@ namespace MyApp.Api.Services.Implementations
                         : SalesTaxBase.Rescale(existing.FixedNotifiedValueOrRetailPrice, oldQuantity, itemDto.Quantity);
                     // SRO references — same: edit-driven, not catalog-inherited.
                     // Required for non-18 % rates (FBR rules 0077 / 0078).
+                    // Null = not mentioned (kept); blank clears.
                     if (itemDto.SroScheduleNo != null)
-                        existing.SroScheduleNo = itemDto.SroScheduleNo;
+                        existing.SroScheduleNo = string.IsNullOrWhiteSpace(itemDto.SroScheduleNo) ? null : itemDto.SroScheduleNo.Trim();
                     if (itemDto.SroItemSerialNo != null)
-                        existing.SroItemSerialNo = itemDto.SroItemSerialNo;
+                        existing.SroItemSerialNo = string.IsNullOrWhiteSpace(itemDto.SroItemSerialNo) ? null : itemDto.SroItemSerialNo.Trim();
 
                     if (pickedType != null)
                     {

@@ -561,6 +561,43 @@ def main() -> int:
         if s in (200, 201):
             check("...charging 10% sales tax", abs(float(b10.get("gstAmount") or 0) - 200) < 0.01,
                   str(b10.get("gstAmount")))
+        # The SRO serial belongs to the goods at their rate: solar panels went
+        # out under SN005's 5% serial and FBR refused them [0078]. A saved
+        # invoice shows its reference and can have it corrected.
+        s, rr = api("GET", f"/api/invoices/company/{cid_n}/scenario-sro",
+                    params={"scenario": "SN005", "rate": 10, "date": today()})
+        check("the SRO list answers", s == 200 and isinstance(rr, list), f"{s} {rr}")
+        s, rr = api("GET", f"/api/invoices/company/{cid_n}/scenario-sro", params={"scenario": "SN001", "rate": 18})
+        check("a scenario with no SRO lists none", s == 200 and rr == [], f"{s} {rr}")
+        s, sb = api("POST", "/api/invoices/standalone", {
+            "companyId": cid_n, "clientId": client_n["id"], "date": today(), "gstRate": 10,
+            "paymentTerms": "[SN005]",
+            "items": [{"description": "ZZ solar panel", "quantity": 2, "unitPrice": 1000, "UOM": "Pcs",
+                       "itemTypeId": NEX, "saleType": "Goods at Reduced Rate",
+                       "sroScheduleNo": "EIGHTH SCHEDULE Table 1", "sroItemSerialNo": "19"}]})
+        if check("an invoice with an SRO reference saves", s in (200, 201), f"{s} {err_of(sb)[:90]}"):
+            def sro_edit(**fields):
+                cur = api("GET", f"/api/invoices/{sb['id']}")[1]
+                ln = cur["items"][0]
+                st, r = api("PUT", f"/api/invoices/{sb['id']}", {
+                    "gstRate": 10, "paymentTerms": "[SN005]",
+                    "items": [{"id": ln["id"], "itemTypeId": ln["itemTypeId"], "description": ln["description"],
+                               "quantity": ln["quantity"], "unitPrice": ln["unitPrice"], "uom": ln["uom"],
+                               "saleType": ln["saleType"], **fields}]})
+                now = api("GET", f"/api/invoices/{sb['id']}")[1]
+                return st, now["items"][0], now
+            got = api("GET", f"/api/invoices/{sb['id']}")[1]["items"][0]
+            check("...and reads back", (got.get("sroScheduleNo"), got.get("sroItemSerialNo")) ==
+                  ("EIGHTH SCHEDULE Table 1", "19"), str(got.get("sroItemSerialNo")))
+            st, ln, inv = sro_edit(sroItemSerialNo=" 90 ")
+            check("an edit corrects the serial", st in (200, 204) and ln.get("sroItemSerialNo") == "90",
+                  f"{st} {ln.get('sroItemSerialNo')}")
+            check("...leaving schedule and tax alone", ln.get("sroScheduleNo") == "EIGHTH SCHEDULE Table 1"
+                  and float(inv.get("gstAmount") or 0) == 200, f"{ln.get('sroScheduleNo')} {inv.get('gstAmount')}")
+            st, ln, _ = sro_edit()
+            check("an edit that does not mention it keeps it", ln.get("sroItemSerialNo") == "90", str(ln.get("sroItemSerialNo")))
+            st, ln, _ = sro_edit(sroScheduleNo="", sroItemSerialNo="")
+            check("a blank clears it", ln.get("sroScheduleNo") is None and ln.get("sroItemSerialNo") is None, str(ln))
         if uname:
             s1, _ = http("GET", f"/api/invoices/company/{cid_n}/scenario-rates", base, None,
                          params={"scenario": "SN005"})

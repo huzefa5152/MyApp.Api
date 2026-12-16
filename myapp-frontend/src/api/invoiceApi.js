@@ -192,6 +192,12 @@ export const getItemsImportedAt = (companyId, rate) =>
 export const getScenarioRates = (companyId, scenario, date) =>
   httpClient.get(`/invoices/company/${companyId}/scenario-rates`, { params: { scenario, date } });
 
+// FBR's SRO schedules and item serials for a scenario at a rate.
+export const getScenarioSro = (companyId, scenario, rate, date) =>
+  httpClient.get(`/invoices/company/${companyId}/scenario-sro`, {
+    params: { scenario, rate, date },
+  });
+
 // A bill's lines with how much of each is still to be delivered, and the
 // challans already raised from it.
 export const getInvoiceChallanPlan = (invoiceId) =>

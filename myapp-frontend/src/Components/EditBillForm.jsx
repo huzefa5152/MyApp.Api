@@ -67,6 +67,8 @@ import {
   isThirdScheduleSaleType,
 } from "../utils/billEntry";
 import useImportedTaxRates from "../hooks/useImportedTaxRates";
+import useSroOptions from "../hooks/useSroOptions";
+import SroReferenceFields from "./bill/SroReferenceFields";
 import BulkItemTypeBar from "./BulkItemTypeBar";
 import ItemTypeForm from "./ItemTypeForm";
 import AttachmentManager from "./AttachmentManager";
@@ -463,6 +465,16 @@ export default function EditBillForm({
     () => (outsideFbr ? null : scenarios.find((s) => s.code === scenarioCode) || null),
     [scenarios, scenarioCode, outsideFbr],
   );
+
+  // The SRO reference shows when the scenario needs one, or a line carries one
+  // from before a scenario change, which would otherwise file unseen.
+  const sroOptions = useSroOptions(invoice?.companyId, chosenScenario, gstRate, billDate);
+  const showSro =
+    !outsideFbr &&
+    (!!chosenScenario?.requiresSroReference ||
+      items.some((i) => i.sroScheduleNo?.trim() || i.sroItemSerialNo?.trim()));
+  const updateSro = (index, patch) =>
+    setItems((prev) => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)));
 
   // ── The rate the goods came in at ─────────────────────────────────────────
   // Same check as the create forms (Helpers/ImportedTaxRate): an edit that
@@ -1859,6 +1871,9 @@ export default function EditBillForm({
             fbrUOMId: i.fbrUOMId || null,
             saleType: i.saleType || null,
             rateId: i.rateId || null,
+            // null = none, left alone; "" = cleared here.
+            sroScheduleNo: i.sroScheduleNo ?? null,
+            sroItemSerialNo: i.sroItemSerialNo ?? null,
           })),
         });
       }
@@ -3397,6 +3412,16 @@ export default function EditBillForm({
                     </div>
                   )}
 
+                  {showSro && (
+                    <SroReferenceFields
+                      lines={items}
+                      scenario={chosenScenario}
+                      rate={gstRate}
+                      options={sroOptions}
+                      onChange={updateSro}
+                      readOnly={lockNonItemType}
+                    />
+                  )}
                   <div id={BILL_ANCHORS.rate}>
                     <TaxRateNotice
                       enforced={rateCheck.enforced}

@@ -50,6 +50,8 @@ import {
 import useImportedTaxRates from "../hooks/useImportedTaxRates";
 import ScenarioRateField from "./bill/ScenarioRateField";
 import useScenarioFollowsGoods from "../hooks/useScenarioFollowsGoods";
+import useSroOptions from "../hooks/useSroOptions";
+import { sroDefaults, serialsFor, sroProblem } from "../utils/sroReference";
 import BillTaxTreatmentField, {
   isOutsideFbr,
   taxLabel,
@@ -1132,11 +1134,16 @@ export default function StandaloneInvoiceForm({
   // from the cards left two required boxes empty and the bill unsaveable behind
   // "Some required fields are missing". On a switch between SRO scenarios, a
   // value the previous one filled in is replaced; one the operator typed stays.
+  // The default serial is FBR's for the scenario's own rate; at another one
+  // (solar panels, 10% under SN005) utils/sroReference gives FBR's serial for
+  // that rate, or leaves the box for the operator.
+  const sroOptions = useSroOptions(companyId, chosenScenario, gstRate, invoiceDate);
   const autoSro = useRef({ sched: "", serial: "" });
   useEffect(() => {
     const needs = !!chosenScenario?.meta.needsSRO;
-    const sched = needs ? chosenScenario.defaultSroScheduleNo || "" : "";
-    const serial = needs ? chosenScenario.defaultSroItemSerialNo || "" : "";
+    const { schedule: sched, serial } = needs
+      ? sroDefaults(chosenScenario, gstRate, sroOptions)
+      : { schedule: "", serial: "" };
     if (!sched && !serial) return;
     const prev = autoSro.current;
     autoSro.current = { sched, serial };
@@ -1152,7 +1159,7 @@ export default function StandaloneInvoiceForm({
       });
       return changed ? next : rs;
     });
-  }, [chosenScenario, rows.length]);
+  }, [chosenScenario, gstRate, sroOptions, rows.length]);
 
   // Effective sale type for a row — locked to scenario when one's picked.
   const effectiveSaleType = (r) => (chosenScenario ? chosenScenario.saleType : r.saleType || "");
@@ -3205,10 +3212,41 @@ export default function StandaloneInvoiceForm({
                                               })
                                             }
                                             placeholder={
-                                              chosenScenario?.defaultSroItemSerialNo || "serial"
+                                              Number(gstRate) ===
+                                              Number(chosenScenario?.defaultRate)
+                                                ? chosenScenario?.defaultSroItemSerialNo || "serial"
+                                                : "serial"
                                             }
-                                            title="The item's serial in that schedule. Filled with FBR's catalog default: confirm it for these goods."
+                                            list={`sro-serials-${r.localId}`}
+                                            title="The serial of these goods in that schedule, at the rate this invoice charges. Confirm it for these goods."
                                           />
+                                          <datalist id={`sro-serials-${r.localId}`}>
+                                            {serialsFor(sroOptions, r.sroScheduleNo).map((s) => (
+                                              <option key={s} value={s} />
+                                            ))}
+                                          </datalist>
+                                          {r.sroScheduleNo?.trim() &&
+                                            r.sroItemSerialNo?.trim() &&
+                                            (() => {
+                                              const problem = sroProblem({
+                                                schedule: r.sroScheduleNo,
+                                                serial: r.sroItemSerialNo,
+                                                scenario: chosenScenario,
+                                                rate: gstRate,
+                                                options: sroOptions,
+                                              });
+                                              return problem ? (
+                                                <div
+                                                  style={{
+                                                    fontSize: "0.72rem",
+                                                    color: colors.warn,
+                                                    marginTop: "0.2rem",
+                                                  }}
+                                                >
+                                                  {problem}
+                                                </div>
+                                              ) : null;
+                                            })()}
                                         </td>
                                       )}
                                       <td

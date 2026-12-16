@@ -1255,7 +1255,7 @@ what refuses.
   line is priced from stock. Under SN001 / SN024 its pickers offer both kinds
   (`utils/saleType.fitsNoStockFullRateBill`) and the scenario follows the item
   picked. Suite 8 of the rate suite.
-- Suite: `scripts/test_imported_tax_rate.py` (84 checks; the GD-line cases need
+- Suite: `scripts/test_imported_tax_rate.py` (92 checks; the GD-line cases need
   `--db`).
 
 ### 5b-14. Every bill screen is built from the same steps (2026-09-24)
@@ -2598,6 +2598,17 @@ them can be resolved from FBR.
   `ResolveRateDescAsync` uses, so what is offered is what files. When FBR
   cannot be asked the box is typed instead. Every other scenario stays locked.
   Suite 9 of `scripts/test_imported_tax_rate.py`.
+- **A default SRO serial is for the scenario's OWN rate** (2026-12-16). Serial
+  19 under SN005 is a 5% entry; solar panels filed with it at 10% were refused
+  `[0078]`. `utils/sroReference.js` is the one rule: the default only at
+  `defaultRate`, else FBR's serial when its list for the rate leaves no choice,
+  else blank for the operator. `TaxMappingEngine` applies the same test, so a
+  blank serial at another rate fails pre-flight. FBR's list comes from `GET
+  /api/invoices/company/{id}/scenario-sro?scenario=&rate=&date=` (rate ->
+  `SroSchedule` -> `SROItem`). Edit invoice shows and corrects the reference
+  (`Components/bill/SroReferenceFields`): null keeps, blank clears. An invoice
+  made from a challan has no SRO boxes on its create form; set them in Edit.
+  `node scripts/test_sro_reference.mjs` (12) and suite 9 of the rate suite.
 - Suite: `scripts/test_fbr_sandbox_e2e.py` suite H (`--cnic` for a 13-digit
   seller registration; `--file-codes` to choose what is actually filed).
 
@@ -2680,7 +2691,7 @@ them can be resolved from FBR.
 | FBR cancellation + reversal releases challans | `python scripts/test_fbr_cancellation.py --db "<conn>"` | `26/26 checks passed` |
 | FBR sandbox E2E (Importer + Exporter, scenario matrix) | `python scripts/test_fbr_sandbox_e2e.py --fbr-token <sandbox>` | see the suite banner; skips every live suite without a token |
 | FBR permissions (validate / submit / reset are separate) | `python scripts/test_fbr_rbac.py --fbr-token <sandbox>` | `18/18 checks passed` |
-| Billing at the rate the goods came in at (evidence, refuse vs advise, override, picker, isolation) | `python scripts/test_imported_tax_rate.py` (add `--db "<conn>"` for the GD-line cases) | `84/84 checks passed` (with `--db`) |
+| Billing at the rate the goods came in at (evidence, refuse vs advise, override, picker, isolation) | `python scripts/test_imported_tax_rate.py` (add `--db "<conn>"` for the GD-line cases) | `92/92 checks passed` (with `--db`) |
 | Bill screens' shared checklist + totals rows (offline) | `node scripts/test_bill_entry.mjs` | `24/24 checks passed` |
 | One Invoices screen: descriptions, new items on save, stock guard, MCP prepare_bill, retired Bill print type | `python scripts/test_importer_invoice_screen.py --base <url>` | `112/112 importer invoice screen checks passed` (incl. the customer PO on filed and unfiled invoices) |
 | Invoice screen decisions (offline): description fill, stock before save, card/table actions, FBR chip | `node scripts/test_invoice_screen.mjs` | `69/69 checks passed` |

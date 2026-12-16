@@ -230,6 +230,39 @@ namespace MyApp.Api.Services.Implementations
             }
         }
 
+        /// <summary>
+        /// The SRO schedules FBR publishes for a sale type AT A RATE, each with
+        /// its item serials: rate -> SroSchedule -> SROItem (CLAUDE.md §10b:
+        /// resolve the reference, never spell it). A serial belongs to the goods
+        /// and the rate they are taxed at, so the one that files a 5% sale is
+        /// refused [0078] on a 10% one. Empty when FBR cannot be asked.
+        /// </summary>
+        public async Task<List<ScenarioSroDto>> GetSroOptionsAsync(
+            int companyId, string saleType, decimal rate, DateTime date)
+        {
+            var result = new List<ScenarioSroDto>();
+            var company = await _companyRepo.GetByIdAsync(companyId);
+            if (company?.FbrProvinceCode == null) return result;
+
+            var rates = await LoadSaleTypeRatesAsync(company, saleType, date) ?? new();
+            var matches = rates.Count == 1
+                ? rates
+                : rates.Where(r => r.RATE_VALUE == rate && (r.RATE_DESC ?? "").Trim().EndsWith('%')).ToList();
+
+            var fbrDate = date.ToString("dd-MMM-yyyy", CultureInfo.InvariantCulture);
+            foreach (var match in matches)
+                foreach (var sro in await GetSROScheduleAsync(companyId, match.RATE_ID, fbrDate, company.FbrProvinceCode.Value))
+                {
+                    var items = await GetSROItemsAsync(companyId, fbrDate, sro.SRO_ID);
+                    result.Add(new ScenarioSroDto
+                    {
+                        ScheduleNo = (sro.SRO_DESC ?? "").Trim(),
+                        Serials = items.Select(i => (i.SRO_ITEM_DESC ?? "").Trim()).Where(x => x.Length > 0).Distinct().ToList(),
+                    });
+                }
+            return result.Where(s => s.ScheduleNo.Length > 0).ToList();
+        }
+
         public async Task<List<FbrSaleTypeRateDto>> GetRatesForSaleTypeAsync(int companyId, string saleType, DateTime date)
         {
             var company = await _companyRepo.GetByIdAsync(companyId);

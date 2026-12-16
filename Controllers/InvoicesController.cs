@@ -363,6 +363,24 @@ namespace MyApp.Api.Controllers
         }
 
         /// <summary>
+        /// The SRO schedules and item serials FBR publishes for a scenario's
+        /// sale type at the rate the invoice charges, so the operator picks the
+        /// serial of THESE goods rather than keeping the scenario's default
+        /// (solar panels at 10% went out under the 5% serial and were
+        /// refused [0078]). Empty when FBR cannot be asked.
+        /// </summary>
+        [HttpGet("company/{companyId}/scenario-sro")]
+        [HasAnyPermission("bills.manage.create", "bills.manage.create.standalone", "bills.manage.update")]
+        [AuthorizeCompany]
+        public async Task<ActionResult<List<ScenarioSroDto>>> GetScenarioSro(
+            int companyId, [FromQuery] string? scenario, [FromQuery] decimal rate, [FromQuery] DateTime? date)
+        {
+            var sc = TaxScenarios.Find(scenario);
+            if (sc is not { RequiresSroReference: true }) return Ok(new List<ScenarioSroDto>());
+            return Ok(await _fbr.GetSroOptionsAsync(companyId, sc.SaleType, rate, date?.Date ?? PakistanClock.Today));
+        }
+
+        /// <summary>
         /// What this company's own GD lines, opening stock and stock received
         /// say each item's sales tax rate is — measured against the rate the bill
         /// form is about to charge (<paramref name="billRate"/>), so the form can

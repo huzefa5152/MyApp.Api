@@ -325,6 +325,9 @@
         public int? FbrUOMId { get; set; }
         public string? SaleType { get; set; }
         public int? RateId { get; set; }
+        /// <summary>The SRO reference the line files under (FBR 0077 / 0078).</summary>
+        public string? SroScheduleNo { get; set; }
+        public string? SroItemSerialNo { get; set; }
         /// <summary>
         /// 3rd Schedule retail price (MRP × qty). Required when SaleType is
         /// "3rd Schedule Goods" to satisfy FBR error 0090.
@@ -1104,6 +1107,13 @@
     {
         public decimal Value { get; set; }
         public string Description { get; set; } = "";
+    }
+
+    /// <summary>One SRO schedule in FBR's own spelling, and its item serials.</summary>
+    public class ScenarioSroDto
+    {
+        public string ScheduleNo { get; set; } = "";
+        public List<string> Serials { get; set; } = new();
     }
 
     public class ImportedTaxRateDto
