@@ -306,6 +306,7 @@ Publish output optimized from 79 MB to 37 MB via:
 
 ## Changelog
 
+- **2026-12-17:** Updated the ChatGPT steps in the MCP setup guide and in My Profile. ChatGPT now adds a custom MCP server from its Plugins page, without Developer mode, and needs a Business, Enterprise or Edu plan; the guide says so and lists the current steps.
 - **2026-12-04:** A credit or debit note raised against a bill excluded from FBR no longer shows "Include in FBR" (the server always refused it), and neither does a bill while a note stands against it. Its card now says to file it on the FBR portal by hand, and so does the message shown when the note is created.
 - **2026-12-04:** A bill excluded from FBR can now take a credit or debit note, because it may have been uploaded to FBR by hand. Reverse appears on such bills, the credit-note screen lists them, and the MCP `prepare_credit_note` tool accepts them. The note is excluded from FBR too: it is never sent and moves no stock, since the excluded bill never took any out. While a note stands, the bill cannot be edited, voided, deleted or put back into FBR.
 - **2026-12-04:** AI agents (MCP) can now raise a credit note against a bill filed with FBR: `prepare_credit_note` takes the bill, the reason, and optionally the lines and quantities returned (none reverses the whole bill), shows the plan, and creates the note on approval through the same path as the credit-note screen. One credit note per bill, never sent to FBR, at most 10 an hour.

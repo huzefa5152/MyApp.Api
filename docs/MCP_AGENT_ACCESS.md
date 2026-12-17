@@ -124,7 +124,7 @@ to approve the new email-selection scope; existing tokens do not gain it automat
 
 Add `https://<your-site>/mcp` as an OAuth MCP connection in ChatGPT using the sign-in instructions
 below. Availability depends on the plan and workspace policy; see
-[OpenAI's connection instructions](https://help.openai.com/en/articles/12584461-developer-mode-and-full-mcp-connectors-in-chatgpt).
+[OpenAI's connection instructions](https://help.openai.com/en/articles/12584461-developer-mode-and-mcp-apps-in-chatgpt).
 The endpoint must be reachable by the client through an approved deployment or supported
 connection mechanism. Local acceptance does not publish the feature on the live site.
 
@@ -272,7 +272,7 @@ Check it works by asking the tool to list your companies. Only your own should a
 
 ## Public connection guide
 
-The login page links to `/admin/mcp-guide` (or `/mcp-guide` in a root-mounted local build). It explains ChatGPT developer mode, OAuth sign-in, Claude custom connectors and coding-agent setup. The connection URL is always the current site's origin plus `/mcp`; no company or user data appears in the public guide.
+The login page links to `/admin/mcp-guide` (or `/mcp-guide` in a root-mounted local build). It explains adding a custom MCP server from ChatGPT's Plugins page, OAuth sign-in, Claude custom connectors and coding-agent setup. The connection URL is always the current site's origin plus `/mcp`; no company or user data appears in the public guide.
 
 MCP access is a premium feature. Users without active access see a purchase/access notice in their profile and on OAuth consent. Tenant administrators coordinate access with the primary administrator; they cannot grant it through catalog edits, custom roles or new MCP system-role assignments. Users can narrow or pause their own grants. Existing MCP role assignments remain compatible.
 
