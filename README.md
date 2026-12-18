@@ -293,6 +293,7 @@ Publish output optimized from 79 MB to 37 MB via:
 
 ## Changelog
 
+- **2026-12-18:** Updated the ChatGPT steps in the MCP setup guide and in My Profile. ChatGPT now adds a custom MCP server from its Plugins page, without Developer mode, and needs a Business, Enterprise or Edu plan; the guide says so and lists the current steps.
 - **2026-12-16:** Fixed: an invoice for solar panels at 10% was refused by FBR because SN005 filled in the SRO serial number meant for 5% goods. At any other rate the serial is now taken from FBR's own list for that rate, or left for you to enter. Edit invoice now shows the SRO schedule and serial of each line, so a wrong one can be corrected without making the invoice again.
 - **2026-12-14:** Invoices under a reduced-rate scenario (SN005 / SN028) can now carry the rate the goods are taxed at, such as 10% for imported solar panels, instead of always 5%. The rate is chosen from FBR's own list for the invoice date and filed as FBR publishes it; if FBR cannot be reached, the rate can be typed.
 - **2026-12-13:** A company that does not keep stock (Enable inventory tracking switched off) now bills on its item types alone. Invoices take nothing out of stock, nothing is priced from stock, and each item's sales tax rate comes from its sale type: 25% for goods listed in SRO 297(I)/2023, 18% for the standard rate. The invoice follows the item picked (SN024 for a 25% item), and an 18% item and a 25% item cannot share one invoice.
