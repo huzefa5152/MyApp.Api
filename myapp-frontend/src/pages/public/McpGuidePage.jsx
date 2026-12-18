@@ -37,25 +37,34 @@ export default function McpGuidePage() {
         {url}
       </pre>
       <h2>ChatGPT: sign in with OAuth</h2>
+      <p>
+        Custom MCP servers need a ChatGPT Business, Enterprise or Edu plan, on the web. On Business,
+        a workspace owner or admin adds the connection; on Enterprise and Edu, an admin can also
+        allow selected members to.
+      </p>
       <ol>
         <li>
-          Open ChatGPT on the web. In Settings, open Apps (sometimes called Connectors), then
-          Advanced settings and enable Developer mode. Workspace administrators may need to enable
-          custom apps first. Availability depends on your ChatGPT plan and workspace settings.
+          Open ChatGPT on the web and go to Plugins (chatgpt.com/plugins). Press the plus button,
+          then choose Add custom MCP server. You do not need to turn on Developer mode.
         </li>
         <li>
-          Create a custom app, give it a name such as ERP, enter the connection address above and
-          choose OAuth authentication. This server supports dynamic client registration; use it when
-          the client offers that option.
+          Give it a name such as ERP, enter the connection address above under Connection and choose
+          OAuth authentication. This server supports dynamic client registration; use it when
+          ChatGPT offers that option.
         </li>
         <li>
-          Connect the app. On the ERP sign-in page, use your own ERP username and password. Review
-          the requesting app, select your assigned companies and the allowed actions, then choose
-          Approve and connect.
+          Read the warning, tick “I understand and want to continue”, then select Create as a
+          plugin.
         </li>
         <li>
-          Return to ChatGPT, enable the app in your conversation and ask: “List the companies I can
-          access.” Then choose a company before requesting a report or operation.
+          On the ERP sign-in page, use your own ERP username and password. Review the requesting
+          app, select your assigned companies and the allowed actions, then choose Approve and
+          connect.
+        </li>
+        <li>
+          Start a new conversation, type @ and pick ERP, then ask: “List the companies I can
+          access.” Pick it with @ again whenever a later message needs the ERP. Then choose a
+          company before requesting a report or operation.
         </li>
       </ol>
       <p>
@@ -64,7 +73,7 @@ export default function McpGuidePage() {
           target="_blank"
           rel="noreferrer"
         >
-          Current ChatGPT developer-mode instructions
+          Current ChatGPT instructions
         </a>
       </p>
       <h2>Claude: custom connector</h2>

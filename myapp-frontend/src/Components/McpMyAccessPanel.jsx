@@ -169,7 +169,7 @@ export default function McpMyAccessPanel() {
         <ol className="mcp-steps">
           <li>
             {client === "ChatGPT"
-              ? "In ChatGPT Settings, open Apps and enable Developer mode in Advanced settings, then create a custom app."
+              ? "In ChatGPT on the web, open Plugins, press plus and choose Add custom MCP server (Business, Enterprise or Edu plan)."
               : client === "Claude"
                 ? "In Claude Settings, open Connectors and add a custom connector."
                 : "Add a remote HTTP MCP server in your agent’s configuration."}
