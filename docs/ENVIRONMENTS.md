@@ -31,9 +31,9 @@ is one more reason never to push it.
 
 Rules:
 
-- **Do not create long-lived branches.** A short-lived `fix/…` or `feat/…`
-  branch for one piece of work is fine; delete it as soon as the work has
-  landed. Anything still around after that is cleanup debt.
+- **Do not create branches or worktrees without asking the maintainer.** Each
+  line has one folder that stays on its branch: `MyApp.Api` (importer),
+  `MyApp.Api-trader`, `MyApp.Api-customize`. Work there, on that branch.
 - **Do not rename these branches.** The deploy workflows key off the branch
   name, and the importer and trader branch names are embedded in
   `deploy-importer.yml` and `deploy-trader.yml`.
