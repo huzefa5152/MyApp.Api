@@ -362,6 +362,17 @@ function paginateOntoPdf(pdf, canvas, content, onPage) {
         bands.push(finalBand);
       }
 
+      // On a letterhead the document's own bottom padding is not content: when
+      // only that is left over, it must not open one more, empty page. Footer
+      // artwork may hang into the padding, and still counts.
+      const padding = margins
+        ? parseFloat(content.ownerDocument.defaultView.getComputedStyle(content).paddingBottom)
+        : 0;
+      const bottom = Math.min(
+        canvas.height,
+        Math.max(canvas.height - (padding || 0) * pxRatio, ...bands.map((band) => band.end)),
+      );
+
       let y = 0;
       let pageNum = 0;
       while (y < canvas.height) {
@@ -370,8 +381,8 @@ function paginateOntoPdf(pdf, canvas, content, onPage) {
           (head) => head.end <= y + 1 && head.rows.some((row) => row.end > y + 1),
         );
         const headerHeight = header?.height || 0;
-        const proposed = Math.min(y + maxSlicePx - headerHeight, canvas.height);
-        const end = proposed >= canvas.height ? canvas.height : safeCut(bands, y, proposed);
+        const proposed = Math.min(y + maxSlicePx - headerHeight, bottom);
+        const end = proposed >= bottom ? bottom : safeCut(bands, y, proposed);
         if (end <= y || bands.some((band) => band.start < end - 1 && band.end > end + 1)) {
           throw new Error(
             "PDF content cannot fit intact on a page. Shorten the content or adjust the template before exporting.",
@@ -381,7 +392,7 @@ function paginateOntoPdf(pdf, canvas, content, onPage) {
 
         const page = document.createElement("canvas");
         page.width = canvas.width;
-        const isLast = end >= canvas.height;
+        const isLast = end >= bottom;
         page.height = Math.ceil(margins && isLast ? maxSlicePx : sliceH + headerHeight);
         const ctx = page.getContext("2d");
         ctx.fillStyle = "#fff";
@@ -445,6 +456,7 @@ function paginateOntoPdf(pdf, canvas, content, onPage) {
               }
             : null,
         });
+        if (isLast) break;
       }
       layout.mode = margins ? "letterhead" : "multipage";
       layout.pages = pageNum;
@@ -743,6 +755,105 @@ export async function exportToExcel(html, filename, sheetName) {
   }
 }
 
+/**
+ * The markup of one printed letterhead page, holding only what belongs on it.
+ *
+ * The page plan is measured on screen, and the printer lays the same document out
+ * again with slightly different line heights: Windows rounds them to the display
+ * scale. Cutting the printed pages at the measured pixels therefore drifted a
+ * little per row, and at 125% the cut ran through a line item (2026-12-27). So a
+ * page break inside an item table is made of ROWS here: rows of other pages are
+ * left out (the columns are held at the widths the whole table settled on), the
+ * table heading prints itself, and the closing block is anchored to the foot.
+ *
+ * Null when a break is not between two rows of a table with a heading; the
+ * caller then falls back to the measured windows.
+ */
+function letterheadPageHtml(content, slice, next, pageHeight) {
+  const root = content.getBoundingClientRect();
+  const topOf = (el) => el.getBoundingClientRect().top - root.top;
+  const tableOf = (header) =>
+    Array.from(content.querySelectorAll("table")).find(
+      (table) => table.tHead && Math.floor(topOf(table.tHead)) === header.start,
+    );
+  const before = slice.repeatedHeader && tableOf(slice.repeatedHeader);
+  const after = next?.repeatedHeader && tableOf(next.repeatedHeader);
+  if ((slice.start > 0 && !before) || (next && !after)) return null;
+
+  // Marks go on the measured document and are read back on the copy.
+  const marked = [];
+  const mark = (el, value) => {
+    el.setAttribute("data-lh", `${el.getAttribute("data-lh") || ""} ${value}`);
+    marked.push(el);
+  };
+  const markOutside = (table, side) => {
+    for (let el = table; el !== content; el = el.parentElement) {
+      if (side === "previousElementSibling") mark(el, "top");
+      for (let sib = el[side]; sib; sib = sib[side]) mark(sib, "gone");
+    }
+  };
+  const rowsOf = (table) => Array.from(table.tBodies).flatMap((body) => Array.from(body.rows));
+  const middle = (row) => topOf(row) + row.getBoundingClientRect().height / 2;
+  if (before) {
+    markOutside(before, "previousElementSibling");
+    rowsOf(before).forEach((row) => middle(row) < slice.start && mark(row, "gone"));
+  }
+  if (after) {
+    markOutside(after, "nextElementSibling");
+    rowsOf(after).forEach((row) => middle(row) > slice.end && mark(row, "gone"));
+  }
+  const final = next ? null : content.querySelector("[data-print-final-block]");
+  const finalRect = final?.getBoundingClientRect();
+  if (finalRect?.height > 0) {
+    mark(final, "final");
+    for (let el = final.parentElement; el !== content; el = el.parentElement) mark(el, "static");
+  }
+
+  // Without its other rows a table would choose new column widths.
+  const widths = [];
+  for (const table of new Set([before, after])) {
+    const cells = [...(table?.rows || [])].find((row) =>
+      Array.from(row.cells).every((cell) => cell.colSpan === 1),
+    )?.cells;
+    if (!cells) continue;
+    mark(table, `columns${widths.length}`);
+    widths.push(Array.from(cells, (cell) => cell.getBoundingClientRect().width));
+  }
+
+  const copy = content.cloneNode(true);
+  marked.forEach((el) => el.removeAttribute("data-lh"));
+  copy.querySelectorAll("[data-lh]").forEach((el) => {
+    const marks = el.getAttribute("data-lh").trim().split(" ");
+    el.removeAttribute("data-lh");
+    const set = (name, value) => el.style.setProperty(name, value, "important");
+    if (marks.includes("gone")) set("display", "none");
+    if (marks.includes("static")) set("position", "static");
+    if (marks.includes("top")) ["margin-top", "padding-top"].forEach((name) => set(name, "0"));
+    const columns = widths[marks.find((m) => m.startsWith("columns"))?.slice(7)];
+    if (columns) {
+      el.querySelectorAll(":scope > colgroup").forEach((group) => group.remove());
+      const group = el.ownerDocument.createElement("colgroup");
+      columns.forEach((width) => {
+        group.appendChild(el.ownerDocument.createElement("col")).style.width = `${width}px`;
+      });
+      el.prepend(group);
+      set("table-layout", "fixed");
+      set("width", `${columns.reduce((sum, width) => sum + width, 0)}px`);
+    }
+    if (marks.includes("final")) {
+      set("position", "absolute");
+      set("box-sizing", "border-box");
+      set("margin", "0");
+      set("top", "auto");
+      set("bottom", "0");
+      set("left", `${finalRect.left - root.left}px`);
+      set("width", `${finalRect.width}px`);
+    }
+  });
+  const top = before ? "padding-top:0!important;" : "";
+  return `<div class="pdf-content" style="top:0;left:0;height:${pageHeight}px;${top}">${copy.innerHTML}</div>`;
+}
+
 export async function prepareLetterheadPrint(html, singleDocument = false) {
   if (!/data-print-letterhead-top\s*=/i.test(html)) return html;
   if (!singleDocument) {
@@ -780,8 +891,9 @@ export async function prepareLetterheadPrint(html, singleDocument = false) {
     canvas.height = Math.ceil(rect.height);
     const layout = paginateOntoPdf(new JsPDF({ unit: "mm", format: "a4" }), canvas, content);
 
-    // Each printed page then shows the REAL document through windows cut to
-    // that plan, so text, lines and logos print sharp instead of as a picture.
+    // Each printed page is the REAL document reduced to that page's rows, so
+    // text, lines and logos print sharp instead of as a picture. A break outside
+    // an item table shows it through windows cut to the plan instead.
     const stationery = content.querySelector("[data-print-letterhead-top]");
     const pxPerMm = canvas.width / PAGE_W_MM;
     const topPx = Number(stationery.getAttribute("data-print-letterhead-top")) * pxPerMm;
@@ -798,6 +910,9 @@ export async function prepareLetterheadPrint(html, singleDocument = false) {
       `<div class="lh-window" style="top:${top}px;left:${left}px;width:${width}px;height:${height}px">` +
       `<div class="pdf-content" style="top:${-srcTop}px;left:${-left}px">${bodyHtml}</div></div>`;
     const pages = layout.pageSlices.map((slice, index) => {
+      const page = letterheadPageHtml(content, slice, layout.pageSlices[index + 1], usablePx);
+      if (page)
+        return `<section><div class="lh-page"><div class="lh-window" style="top:${topPx}px;left:0;width:${canvas.width}px;height:${usablePx}px">${page}</div></div></section>`;
       const isLast = index === layout.pageSlices.length - 1;
       const header = slice.repeatedHeader;
       const headerHeight = header?.height || 0;

@@ -14,9 +14,12 @@ content padding separate from these reserved margins. The optional final block
 stays together at the bottom of the last usable page. Table headings repeat
 when a table continues; oversized rows are rejected instead of clipped.
 
-PDF and browser printing share the same page composition. Browser printing
-uses page images for these opt-in templates; ordinary templates retain their
-existing printing behavior. Print at actual size on A4 with browser headers
+PDF and browser printing share the same page plan (`paginateOntoPdf`). Browser
+printing then builds each page from the document itself, holding only that
+page's table rows (`letterheadPageHtml`). Never cut a printed page at a pixel
+measured on screen: Windows rounds line heights to the display scale, so the
+printed rows are not the measured height, and the cut drifts into a line item.
+Ordinary templates retain their existing printing behavior. Print at actual size on A4 with browser headers
 and footers disabled. Bulk printing composes each document separately.
 
 Verify with `python scripts/test_letterhead_pagination.py` and the existing

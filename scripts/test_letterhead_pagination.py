@@ -78,6 +78,27 @@ def main():
             sign = [w for w in last.get_text('words') if w[4] == 'signature']
             assert sign and sign[0][3] > (297 - 60 - 22) * mm, ('signature is not at the foot of the last page', sign)
         print('PASS browser Print uses the same complete letterhead pages, as sharp text',flush=True)
+        # The printer lays the document out again, and Windows rounds line heights to
+        # the display scale, so printed rows are a little shorter or taller than the
+        # ones the plan was measured on. At 125% that ran the cut through a line item
+        # (A.M Traders invoice 1013, 2026-12-27). Rows are stretched here on purpose.
+        invoice = page.evaluate("""async()=>{const {prepareLetterheadPrint}=await import('/src/utils/exportUtils.js');
+          const row=i=>'<tr><td>Row-'+i+'</td><td>A longer description of item '+i+'</td></tr>';
+          const rows=(a,b)=>Array.from({length:b-a},(_,i)=>row(a+i)).join('');
+          return await prepareLetterheadPrint('<html><head><style>body{margin:0;padding:8mm}.sheet>table{width:100%;border-collapse:collapse}th{background:#143d6b;color:#fff;height:8mm}.sheet>table>tbody>tr>td{height:9mm;padding:0;font-size:7mm;line-height:8mm;border:1px solid #000}.closing{height:40mm}</style></head><body><div class="sheet" data-print-letterhead-top="0" data-print-letterhead-bottom="8"><h1>Sample invoice</h1><table><thead><tr><th>No</th><th>Description</th></tr></thead><tbody>'+rows(1,43)+'</tbody><tbody style="break-inside:avoid">'+rows(43,46)+'<tr><td colspan="2"><div>Grand-total</div><div class="closing" data-print-final-block>Sample signature</div></td></tr></tbody></table></div></body></html>')}""")
+        for shift in ('8.8mm', '9mm', '9.1mm'):
+            printed.set_content(invoice)
+            printed.add_style_tag(content='.sheet>table>tbody>tr>td{height:%s!important}' % shift)
+            printed.pdf(path=str(Path(directory)/'drift.pdf'),prefer_css_page_size=True,print_background=True)
+            with pymupdf.open(Path(directory)/'drift.pdf') as pdf:
+                words = [(i, w) for i, q in enumerate(pdf) for w in q.get_text('words')]
+                numbers = [int(w[4][4:]) for _, w in words if w[4].startswith('Row-')]
+                assert sorted(numbers) == list(range(1, 46)), ('a row was cut, lost or printed twice', shift, sorted(numbers))
+                assert sum(w[4] == 'Description' for _, w in words) == len(pdf), ('heading not on every page', shift)
+                assert len({round(w[0], 1) for _, w in words if w[4] == 'Description'}) == 1, ('columns moved between pages', shift)
+                assert [i for i, w in words if w[4] == 'signature'] == [len(pdf) - 1], ('signature', shift)
+                assert max(w[3] for _, w in words) <= 297 * 72 / 25.4 - 8 * 72 / 25.4 + 1, ('text below the page foot', shift)
+        print('PASS no line item is cut when printed rows differ from the measured ones',flush=True)
         bulk = page.evaluate("""async()=>{
           const {prepareLetterheadPrint,buildMergedPrintDocument}=await import('/src/utils/exportUtils.js');
           const doc='<html><head><style>body{padding:8mm}.closing{height:20mm}</style></head><body><div data-print-letterhead-top="59" data-print-letterhead-bottom="60"><h1>Sample bulk document</h1><div class="closing" data-print-final-block>Sample signature</div></div></body></html>';
@@ -95,7 +116,7 @@ def main():
         print('PASS bulk letterhead printing, ordinary pass-through and invalid margins',flush=True)
 
         browser.close()
-    print('all checks passed (9 letterhead pagination scenarios)',flush=True)
+    print('all checks passed (10 letterhead pagination scenarios)',flush=True)
 
 
 if __name__ == '__main__':

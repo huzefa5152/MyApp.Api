@@ -306,6 +306,7 @@ Publish output optimized from 79 MB to 37 MB via:
 
 ## Changelog
 
+- **2026-12-27:** Fixed letterhead bills, sales tax invoices and delivery challans that ran over one page: on a computer whose display scale is not 100%, the page break could cut a line item in half, with the repeated table heading printed over its other half. Each printed page now holds only its own complete rows. A letterhead document whose last page would hold nothing but empty space no longer prints that page.
 - **2026-12-27:** The FBR preview now shows exactly what Submit sends. It applies the same item catalog refresh (HS code, FBR unit, sale type) that Validate and Submit do; before, a bill whose item had changed since could preview its old sale type or HS code. Looking at the preview still saves nothing. It names the submit address, and a bill that is already filed says so.
 - **2026-12-17:** Updated the ChatGPT steps in the MCP setup guide and in My Profile. ChatGPT now adds a custom MCP server from its Plugins page, without Developer mode, and needs a Business, Enterprise or Edu plan; the guide says so and lists the current steps.
 - **2026-12-04:** A credit or debit note raised against a bill excluded from FBR no longer shows "Include in FBR" (the server always refused it), and neither does a bill while a note stands against it. Its card now says to file it on the FBR portal by hand, and so does the message shown when the note is created.
