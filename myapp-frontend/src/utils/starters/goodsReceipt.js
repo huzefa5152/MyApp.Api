@@ -653,8 +653,8 @@ td.c { text-align: center; }
 .unit { width: 66px; }
 tbody tr:nth-child(even) td { background: #f5f5f5 !important; }
 .recv-box { border-top: 1.5px solid #000; padding: 8px 12px; font-size: 10pt; font-style: italic; }
-.sig-box { border-top: 2px solid #000; display: flex; }
-.sig-cell { flex: 1; border-right: 1.5px solid #000; padding: 30px 20px 10px; text-align: center; }
+.sig-box { border: 2px solid #000; display: flex; }
+.sig-cell { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; border-right: 1.5px solid #000; padding: 30px 20px 10px; text-align: center; }
 .sig-cell:last-child { border-right: none; }
 .sig-cell .lbl { font-size: 9pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; border-top: 1px solid #000; padding-top: 4px; }
 .stamp-img { height: 64px; max-width: 200px; object-fit: contain; display: block; margin: 0 auto 2px; }</style></head><body>
@@ -688,6 +688,8 @@ tbody tr:nth-child(even) td { background: #f5f5f5 !important; }
     </tbody>
   </table>
   <div class="recv-box">Received the above goods in good order &amp; condition.</div>
+</div>
+<div class="footer-sect">
   <div class="sig-box">
     <div class="sig-cell"><span class="stamp-slot"><img class="stamp-img" src="{{stamp}}" alt=""></span><div class="lbl">Received By</div></div>
     <div class="sig-cell"><div class="lbl">Checked By</div></div>
