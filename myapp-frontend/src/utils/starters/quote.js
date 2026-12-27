@@ -1116,7 +1116,12 @@ tbody tr:nth-child(even) td{background:#f1f8f2 !important;}
 .sig{display:flex;justify-content:flex-end;margin-top:36px;}
 .sig .b{text-align:center;}.sig .line{width:180px;border-top:2px solid #1b5e20;}.sig .l{font-size:10.5px;color:#555;margin-top:3px;}
 .bottom-strip{height:6px;background:linear-gradient(90deg,#1b5e20,#f9a825,#1b5e20) !important;margin:14px -18px 0;}
-@media print{@page{size:A4;margin:0 0 0 0;}}
+/* Keep the signature's room at the foot of every printed page, so the totals never run into it. */
+@media print{@page{size:A4;margin:0 0 0 0;}
+.body{padding-bottom:24mm;-webkit-box-decoration-break:clone;box-decoration-break:clone;}
+.body:has(.stamp-img){padding-bottom:42mm;}
+.mpl-spacer{display:none;}
+tr,.totals,.words,.notes{break-inside:avoid;}}
   td.qpic{text-align:center;vertical-align:top;}
   .qimgbox{width:96px;height:96px;margin:0 auto;display:flex;align-items:flex-start;justify-content:center;overflow:hidden;}
   .qimgbox img{max-width:100%;max-height:100%;object-fit:contain;display:block;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
