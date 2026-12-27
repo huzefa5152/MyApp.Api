@@ -3,7 +3,8 @@
 Prints and downloads starter designs at many lengths through the app's own code
 (prepareLetterheadPrint, renderPdfBlob) and measures the pages: on a long
 document the signature is at the foot of the last page and never alone there, no
-item row is lost or printed twice, and a one-page document is left untouched.
+item row is lost or printed twice, a one-page document prints as before, and blank
+space under a document never prints as an empty page.
 
 Run:  python scripts/test_signature_placement.py    (needs playwright, pymupdf)
 """
@@ -16,6 +17,9 @@ from playwright.sync_api import sync_playwright
 from test_pdf_pagination import HARNESS_PATH, ViteServer, free_port
 
 DESIGNS = ["bill-modern-minimal", "bill-green-gold", "taxinvoice-classic-serif", "challan-bold-banner", "quote-green-gold"]
+# Only the blank space under these ran past the page, which printed an empty one.
+BLANK = [("purchasebill-classic-serif", 3), ("purchasebill-bismillah-header", 15), ("bill-classic-serif", 8), ("order-bold-banner", 22)]
+STAMP = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='64'/>"
 SETUP = r"""async () => {
   const { STARTER_TEMPLATES } = await import('/src/utils/starterTemplates.js');
   const { SAMPLE_DATA } = await import('/src/utils/templateSampleData.js');
@@ -23,19 +27,19 @@ SETUP = r"""async () => {
   const { withPrintCss } = await import('/src/utils/printDocument.js');
   const { findSignature } = await import('/src/utils/signaturePlacement.js');
   const { prepareLetterheadPrint, renderPdfBlob } = await import('/src/utils/exportUtils.js');
-  window.merged = (id, n) => {
+  window.merged = (id, n, stamp) => {
     const t = STARTER_TEMPLATES.find((x) => x.id === id);
     const d = SAMPLE_DATA[t.type];
     const items = Array.from({ length: n }, (_, i) => ({
       ...d.items[i % d.items.length], imagePath: null, sNo: i + 1, description: `ROW${String(i + 1).padStart(3, '0')}`,
     }));
-    const doc = new DOMParser().parseFromString(mergeTemplate(t.html, { ...d, items, hasLineImages: false }), 'text/html');
+    const doc = new DOMParser().parseFromString(mergeTemplate(t.html, { ...d, items, hasLineImages: false, ...(stamp ? { stamp } : {}) }), 'text/html');
     const walker = doc.createTreeWalker(findSignature(doc.body), NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) walker.currentNode.data = walker.currentNode.data.replace(/\S+/g, '~$&');
     return '<!DOCTYPE html>' + doc.documentElement.outerHTML;
   };
-  window.printed = async ([id, n]) => {
-    const html = merged(id, n);
+  window.printed = async ([id, n, stamp]) => {
+    const html = merged(id, n, stamp);
     const ready = await prepareLetterheadPrint(html);
     return [ready === html, withPrintCss(ready), withPrintCss(html)];
   };
@@ -94,14 +98,26 @@ def main():
                 checks += 1
                 if untouched:
                     continue
-                if len(was) == 1:
+                now = pages(new)
+                if len(was) == 1 and now != was:
                     bad.append(f"{design}, {rows} rows: a one-page document was changed")
-                bad += [f"{design}, {rows} rows: {p}" for p in problems(pages(new), rows)]
+                bad += [f"{design}, {rows} rows: {p}" for p in problems(now, rows)]
             for rows in (3, 40):
                 pdf = pymupdf.open(stream=base64.b64decode(app.evaluate("(a) => downloaded(a)", [design, rows])))
                 checks += 1
                 if (len(pdf) > 1) != (rows == 40):
                     bad.append(f"{design}, {rows} rows: the download has {len(pdf)} pages")
+        empty = 0
+        for design, rows in BLANK:
+            _, new, old = app.evaluate("(a) => printed(a)", [design, rows, "" if design.startswith("order") else STAMP])
+            now = pages(new)
+            empty += len(pages(old)) > 1
+            checks += 1
+            if len(now) != 1:
+                bad.append(f"{design}, {rows} rows: prints {len(now)} pages, not 1")
+            bad += [f"{design}, {rows} rows: {p}" for p in problems(now, rows)]
+        if empty != len(BLANK):
+            bad.append("the check no longer sees the empty page")
         browser.close()
     print(f"left to the browser, the signature is alone on the last page {before} times")
     if not before:

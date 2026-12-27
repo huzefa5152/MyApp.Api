@@ -406,13 +406,19 @@ function paginateOntoPdf(pdf, canvas, content, onPage) {
 
       // On a letterhead the document's own bottom padding is not content: when
       // only that is left over, it must not open one more, empty page. Footer
-      // artwork may hang into the padding, and still counts.
+      // artwork may hang into the padding, and still counts. On a long document
+      // the closing block holds all that follows the signature, so whatever is
+      // below it is the blank space of the boxes around it.
+      const long = finalBand && stationery.hasAttribute("data-print-long");
       const padding = margins
         ? parseFloat(content.ownerDocument.defaultView.getComputedStyle(content).paddingBottom)
         : 0;
       const bottom = Math.min(
         canvas.height,
-        Math.max(canvas.height - (padding || 0) * pxRatio, ...bands.map((band) => band.end)),
+        Math.max(
+          long ? 0 : canvas.height - (padding || 0) * pxRatio,
+          ...bands.map((band) => band.end),
+        ),
       );
 
       let y = 0;
@@ -911,6 +917,11 @@ function letterheadPageHtml(content, slice, next, pageHeight) {
 
 const CSS_PX_PER_MM = 96 / 25.4;
 
+const withPrintRule = (html, rule) => {
+  const style = `<style>@media print{${rule}}</style>`;
+  return /<\/head>/i.test(html) ? html.replace(/<\/head>/i, `${style}</head>`) : style + html;
+};
+
 /**
  * A printed document that runs past one page is laid out by the page planner,
  * so its signature sits at the foot of the last page beside the totals. One
@@ -937,12 +948,16 @@ async function markForPrint(html) {
     for (const el of [content, ...content.querySelectorAll("*")])
       if (parseFloat(view.getComputedStyle(el).minHeight) > height / 2) el.style.minHeight = "0";
     content.style.height = "auto";
-    // The browser drops a flex body's trailing padding at the page end, but gives
-    // a plain body's padding a page of its own.
-    const { display, paddingBottom } = view.getComputedStyle(content);
-    const used =
-      content.getBoundingClientRect().height - (display === "flex" ? parseFloat(paddingBottom) : 0);
-    if (used < height - 0.5) return html;
+    const blank = parseFloat(view.getComputedStyle(content).paddingBottom);
+    const total = content.getBoundingClientRect().height;
+    if (total < height - 0.5) return html;
+    // Only the blank margin under the document is too long for the page. The
+    // browser would push the last line onto a second page to make room for it.
+    const spare = height - (total - blank);
+    if (spare > 0.5) {
+      const padding = Math.max(0, Math.floor(spare) - 1);
+      return withPrintRule(html, `body{padding-bottom:${padding}px!important}`);
+    }
     content.style.width = "";
     const { paddingLeft, paddingRight } = view.getComputedStyle(content);
     const wide = (padding, margin) => `${parseFloat(padding) + margin * CSS_PX_PER_MM}px!important`;
@@ -962,7 +977,7 @@ export async function prepareLetterheadPrint(html, singleDocument = false) {
     // Several documents printed as one: each already starts on its own page.
     if (html.includes(`class="${MERGED_PAGE_CLASS}"`)) return html;
     const marked = await markForPrint(html).catch(() => html);
-    if (marked === html) return html;
+    if (!marked.includes("data-print-long")) return marked;
     // Anything the planner cannot place prints as the browser breaks it.
     return prepareLetterheadPrint(marked, true).catch(() => html);
   }
