@@ -45,3 +45,13 @@ export function choosePageCuts(cuts, pageHeight, totalHeight, minFillRatio = 0.3
   }
   return ends;
 }
+
+/**
+ * How far above the paper edge a one-page document's signature sits, in mm, or
+ * null when the document needs a second page. The usual margin is given up down
+ * to 2mm before a page is added, so the PDF breaks where the browser print does.
+ */
+export function singlePageFooterGap(pageHeight, contentBottom, footerHeight, margin) {
+  const room = pageHeight - contentBottom - footerHeight;
+  return room >= Math.min(2, margin) ? Math.min(margin, room) : null;
+}

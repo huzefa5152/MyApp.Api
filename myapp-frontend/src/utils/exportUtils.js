@@ -1,6 +1,6 @@
 import { paginateInvoice } from "./paginateInvoice";
 import { saveAs } from "file-saver";
-import { choosePageCuts } from "./pdfPageCuts";
+import { choosePageCuts, singlePageFooterGap } from "./pdfPageCuts";
 
 /**
  * Parse full HTML document, extract CSS from <style> tags and body content.
@@ -40,7 +40,50 @@ function createStyledContainer(css, bodyHtml) {
   wrapper.appendChild(content);
 
   document.body.appendChild(wrapper);
+  flattenVerticalText(content);
   return { wrapper, content };
+}
+
+/**
+ * Swap vertical text for a picture of itself. html2canvas has no writing-mode
+ * support: it paints each letter upright and on top of the next. Only a plain,
+ * single-line run is swapped, which is all the templates use; a CSS rotation on
+ * the element still applies, because html2canvas does handle transforms.
+ */
+function flattenVerticalText(content) {
+  const scale = 4;
+  for (const el of content.querySelectorAll("*")) {
+    const cs = getComputedStyle(el);
+    if (!cs.writingMode.startsWith("vertical") || el.children.length) continue;
+    const raw = el.textContent.replace(/\s+/g, " ").trim();
+    const width = el.clientWidth;
+    const height = el.clientHeight;
+    if (!raw || !width || !height) continue;
+    const upper = cs.textTransform === "uppercase";
+    const text = upper ? raw.toUpperCase() : raw;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width * scale;
+    canvas.height = height * scale;
+    canvas.style.cssText = `display:block;width:${width}px;height:${height}px;`;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(scale, scale);
+    ctx.translate(width / 2, 0);
+    ctx.rotate(Math.PI / 2);
+    ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    ctx.fillStyle = cs.color;
+    ctx.textBaseline = "middle";
+    const spacing = parseFloat(cs.letterSpacing) || 0;
+    let x = parseFloat(cs.paddingTop) || 0;
+    for (const ch of text) {
+      ctx.fillText(ch, x, 0);
+      x += ctx.measureText(ch).width + spacing;
+    }
+    el.style.width = `${width}px`;
+    el.style.height = `${height}px`;
+    el.style.padding = "0";
+    el.replaceChildren(canvas);
+  }
 }
 
 /**
@@ -53,14 +96,16 @@ function createStyledContainer(css, bodyHtml) {
  * container (carrying the same `.pdf-content` class, so the scoped template CSS
  * still applies), rasterised on its own, and stamped onto the bottom of every
  * PDF page below. The hidden spacer printLayout put in the item table's <tfoot>
- * stays behind, so the reserved strip is still there and nothing collides.
+ * is dropped: a bitmap repeats no <tfoot>, so it only ever reserved room once,
+ * and the slicer now keeps the signature's height free on every page instead.
  */
 function detachPrintFooter(wrapper, content) {
   const footer = content.querySelector(".mpl-fixed");
   if (!footer) return null;
   const holder = document.createElement("div");
   holder.className = "pdf-content";
-  holder.style.cssText = "box-sizing:border-box;width:796px;";
+  // flow-root keeps the signature's own top margin inside the captured box.
+  holder.style.cssText = "box-sizing:border-box;width:796px;display:flow-root !important;";
   footer.style.position = "static";
   // The holder already carries the template's body padding; keep the wrapper's
   // inherited copy from doubling it.
@@ -68,6 +113,7 @@ function detachPrintFooter(wrapper, content) {
   footer.style.paddingRight = "0";
   holder.appendChild(footer);
   wrapper.appendChild(holder);
+  content.querySelectorAll(".mpl-spacer").forEach((el) => el.remove());
   return holder;
 }
 
@@ -117,6 +163,9 @@ async function waitForImages(root, timeoutMs = 5000) {
   ]);
 }
 
+// Blocks that move to the next page whole rather than being cut.
+const KEEP_WHOLE = ".no-break, .totals-wrap, .totals";
+
 /**
  * Where the rasterised page may be cut WITHOUT slicing a line item in half.
  *
@@ -141,12 +190,63 @@ async function waitForImages(root, timeoutMs = 5000) {
 function atomicCutPoints(content, scale) {
   const top = content.getBoundingClientRect().top;
   const points = new Set();
-  for (const el of content.querySelectorAll("tr, img, .no-break")) {
+  for (const el of content.querySelectorAll(`tr, img, ${KEEP_WHOLE}`)) {
+    if (el.parentElement?.closest(KEEP_WHOLE)) continue;
+    // A photo's bottom edge is part-way down its row, so it is not a safe cut.
+    if (el.tagName === "IMG" && el.closest("tr")) continue;
     const r = el.getBoundingClientRect();
     if (r.height <= 0) continue;
     points.add(Math.round((r.bottom - top) * scale));
   }
   return [...points].sort((a, b) => a - b);
+}
+
+/**
+ * How far down the document's own content reaches, in canvas pixels. Templates
+ * pad themselves out to a full page, so the bitmap's height says nothing about
+ * whether the signature has room. `flow` is the running content; `all` adds
+ * absolutely positioned text such as a sidebar caption, which sits beside the
+ * items and so never pushes the signature onto another page.
+ */
+function contentExtent(content, scale) {
+  const top = content.getBoundingClientRect().top;
+  const isPositioned = (el) => {
+    for (let n = el; n && n !== content; n = n.parentElement) {
+      if (/^(absolute|fixed)$/.test(getComputedStyle(n).position)) return true;
+    }
+    return false;
+  };
+  let flow = 0;
+  let all = 0;
+  const reach = (el, bottom) => {
+    all = Math.max(all, bottom);
+    if (bottom > flow && !isPositioned(el)) flow = bottom;
+  };
+  // Take in the padding and border of the box drawn around an element, but not
+  // a wrapper that merely stretches down the page.
+  const boxBottom = (el, start) => {
+    let bottom = start;
+    for (let n = el; n && n !== content; n = n.parentElement) {
+      const edge = n.getBoundingClientRect().bottom;
+      if (edge - bottom > 24) break;
+      bottom = Math.max(bottom, edge);
+    }
+    return bottom - top;
+  };
+  const range = document.createRange();
+  const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    if (!walker.currentNode.data.trim()) continue;
+    range.selectNodeContents(walker.currentNode);
+    const r = range.getBoundingClientRect();
+    const parent = walker.currentNode.parentElement;
+    if (r.height > 0) reach(parent, boxBottom(parent, r.bottom));
+  }
+  for (const el of content.querySelectorAll("tr, img, canvas, svg, hr")) {
+    const r = el.getBoundingClientRect();
+    if (r.height > 0) reach(el, boxBottom(el, r.bottom));
+  }
+  return { flow: Math.ceil(flow * scale), all: Math.ceil(all * scale) };
 }
 
 /**
@@ -232,13 +332,18 @@ export async function renderIntoPdf(pdf, html, opts = {}) {
     const footerData =
       footerCanvas && footerCanvas.height ? footerCanvas.toDataURL("image/png") : null;
     const footerMmH = footerData ? (footerCanvas.height * drawW) / footerCanvas.width : 0;
-    const stampFooter = () => {
-      if (footerData)
-        pdf.addImage(footerData, "PNG", drawX, pageH - marginMm - footerMmH, drawW, footerMmH);
+    const stampFooter = (gap = marginMm) => {
+      if (!footerData) return;
+      pdf.addImage(footerData, "PNG", drawX, pageH - gap - footerMmH, drawW, footerMmH);
     };
+    const canvasScale = canvas.height / (content.scrollHeight || 1);
+    const extent = footerData ? contentExtent(content, canvasScale) : null;
+    const footerGap = extent
+      ? singlePageFooterGap(pageH, (extent.flow * drawW) / canvas.width, footerMmH, marginMm)
+      : marginMm;
 
     let pagesAdded = 0;
-    if (imgH <= pageH * 1.02) {
+    if (imgH <= pageH * 1.02 && footerGap !== null) {
       pdf.addImage(
         imgData,
         "JPEG",
@@ -247,7 +352,7 @@ export async function renderIntoPdf(pdf, html, opts = {}) {
         drawW,
         Math.min(imgH, pageH),
       );
-      stampFooter();
+      stampFooter(footerGap);
       pagesAdded = 1;
     } else {
       // Multi-page: leave a top + bottom white margin on EVERY page so
@@ -256,14 +361,24 @@ export async function renderIntoPdf(pdf, html, opts = {}) {
       // was sliced edge-to-edge at exact A4 heights, so the break looked
       // "combined" and rows were cut flush). Content is sliced into
       // (pageH − 2·margin) tall bands, each drawn `marginMm` down from the top.
-      const contentMm = pageH - marginMm * 2;
+      // The signature is stamped inside the bottom margin of every page, so its
+      // height comes off the band too. Without that it covered the last rows.
+      const contentMm = pageH - marginMm * 2 - footerMmH;
       const pageCanvasH = (canvas.width * contentMm) / drawW; // slice height in canvas px
 
       // Cut in the gaps between rows rather than at fixed offsets. The scale is
       // MEASURED off the canvas rather than assumed to be opts.scale: html2canvas
       // rounds, and a half-pixel error compounds down a long document.
-      const cuts = atomicCutPoints(content, canvas.height / (content.scrollHeight || 1));
-      const pageEnds = choosePageCuts(cuts, pageCanvasH, canvas.height);
+      const cuts = atomicCutPoints(content, canvasScale);
+      // A template padded out to a full page must not spill blank pages.
+      const contentEnd = extent ? Math.min(extent.all, canvas.height) : canvas.height;
+      const pageEnds = choosePageCuts(cuts, pageCanvasH, contentEnd);
+      // The last page keeps whatever background or frame still fits on it.
+      const lastStart = pageEnds.length > 1 ? pageEnds[pageEnds.length - 2] : 0;
+      pageEnds[pageEnds.length - 1] = Math.max(
+        contentEnd,
+        Math.min(canvas.height, Math.floor(lastStart + pageCanvasH)),
+      );
 
       let y = 0;
       let pageNum = 0;

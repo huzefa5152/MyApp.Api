@@ -293,6 +293,7 @@ Publish output optimized from 79 MB to 37 MB via:
 
 ## Changelog
 
+- **2026-12-27:** Downloaded PDFs of invoices, bills and challans no longer let the signature cover the last rows of a page: every page now keeps room for it, and a page that is too full continues on the next one. The totals box and a row with a photo are no longer cut across two pages, and sidebar text that runs up the page reads correctly.
 - **2026-12-27:** The FBR preview now shows exactly what Submit sends. It could show a line's own sale type, unit or HS code where Submit files the item catalog's, or the invoice scenario's sale type; it now applies the same refresh, without changing the invoice. Opening it on an invoice already filed says so, and an invoice filed before 19 Nov 2026 shows the 4% further tax FBR was really sent when the invoice itself says 0. Further tax is unchanged: FBR gets the rate on the invoice, 0% included.
 - **2026-12-18:** Updated the ChatGPT steps in the MCP setup guide and in My Profile. ChatGPT now adds a custom MCP server from its Plugins page, without Developer mode, and needs a Business, Enterprise or Edu plan; the guide says so and lists the current steps.
 - **2026-12-16:** Fixed: an invoice for solar panels at 10% was refused by FBR because SN005 filled in the SRO serial number meant for 5% goods. At any other rate the serial is now taken from FBR's own list for that rate, or left for you to enter. Edit invoice now shows the SRO schedule and serial of each line, so a wrong one can be corrected without making the invoice again.
