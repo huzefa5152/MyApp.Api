@@ -298,6 +298,7 @@ Optional company Gmail inbox: authorize an account once and link it only to assi
 
 ## Changelog
 
+- **2026-12-27:** Documents printed through MCP are now laid out as the Print button lays them out: the signature sits at the foot of every page and the totals keep clear of it. Scripts inside a template do not run, and a print that Edge leaves hanging is retried.
 - **2026-12-27:** In the ready-made Boxed Traditional Challan and Goods Receipt, the signature box prints in one piece at the foot of every page. Only its last cell used to be placed there, with the rest left under the items.
 - **2026-12-27:** On printed documents the signature no longer runs into the totals, amount in words or notes when they fall near the foot of a page. Every design keeps room for the signature on every page, saved templates included, and totals move to the next page whole.
 - **2026-12-27:** Printed vouchers, invoices and notes with a shaded total row no longer show an empty coloured block under it; saved templates get this without any change. In the ready-made Green & Gold quotation, the signature no longer runs into the totals when they fall near the foot of a page.
