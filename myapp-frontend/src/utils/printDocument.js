@@ -1,3 +1,5 @@
+import { keepSignatureRoom } from "./printLayout.js";
+
 // Templates that don't define their own @page get a sane print default: a
 // top+bottom page margin (so a multi-page doc doesn't butt page-to-page —
 // page 1 ends with a bottom margin, page 2 starts with a top margin), rows
@@ -41,6 +43,7 @@ export function writeAndPrint(w, html, { timeoutMs = 5000 } = {}) {
 
   const triggerPrint = () => {
     if (w.closed) return;
+    keepSignatureRoom(w.document);
     w.focus();
     w.onafterprint = () => w.close();
     w.print();

@@ -298,6 +298,7 @@ Optional company Gmail inbox: authorize an account once and link it only to assi
 
 ## Changelog
 
+- **2026-12-27:** On printed documents the signature no longer runs into the totals, amount in words or notes when they fall near the foot of a page. Every design keeps room for the signature on every page, saved templates included, and totals move to the next page whole.
 - **2026-12-27:** Printed vouchers, invoices and notes with a shaded total row no longer show an empty coloured block under it; saved templates get this without any change. In the ready-made Green & Gold quotation, the signature no longer runs into the totals when they fall near the foot of a page.
 - **2026-12-27:** Eleven ready-made print designs no longer print their colour band in the middle of the page: Corporate Navy, Bold Banner, Green & Gold and Teal / Slate for Bills and Purchase Bills, Green & Gold for Quotations, and Elegant Premium for Challans and Goods Receipts. The band now sits at the foot of every page, under the signature. Templates already saved by a company are not changed.
 - **2026-12-27:** In a downloaded PDF, the bottom border of a box holding a picture, such as the FBR box with its QR code, is no longer clipped when it sits just above the signature on a nearly full page.
