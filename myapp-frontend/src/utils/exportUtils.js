@@ -176,27 +176,29 @@ function contentExtent(content, scale) {
     all = Math.max(all, bottom);
     if (bottom > flow && !isPositioned(el)) flow = bottom;
   };
+  // Take in the padding and border of the box drawn around an element, but not
+  // a wrapper that merely stretches down the page.
+  const boxBottom = (el, start) => {
+    let bottom = start;
+    for (let n = el; n && n !== content; n = n.parentElement) {
+      const edge = n.getBoundingClientRect().bottom;
+      if (edge - bottom > 24) break;
+      bottom = Math.max(bottom, edge);
+    }
+    return bottom - top;
+  };
   const range = document.createRange();
   const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
     if (!walker.currentNode.data.trim()) continue;
     range.selectNodeContents(walker.currentNode);
     const r = range.getBoundingClientRect();
-    if (!r.height) continue;
-    // Take in the padding and border of the box drawn around the text, but not
-    // a wrapper that merely stretches down the page.
     const parent = walker.currentNode.parentElement;
-    let bottom = r.bottom;
-    for (let n = parent; n && n !== content; n = n.parentElement) {
-      const edge = n.getBoundingClientRect().bottom;
-      if (edge - bottom > 24) break;
-      bottom = Math.max(bottom, edge);
-    }
-    reach(parent, bottom - top);
+    if (r.height > 0) reach(parent, boxBottom(parent, r.bottom));
   }
   for (const el of content.querySelectorAll("tr, img, canvas, svg, hr")) {
     const r = el.getBoundingClientRect();
-    if (r.height > 0) reach(el, r.bottom - top);
+    if (r.height > 0) reach(el, boxBottom(el, r.bottom));
   }
   return { flow: Math.ceil(flow * scale), all: Math.ceil(all * scale) };
 }
