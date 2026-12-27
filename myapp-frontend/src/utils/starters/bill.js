@@ -311,7 +311,7 @@ table.items tbody tr:nth-child(even) td { background: #f0f4f8 !important; }
 .sig { text-align: center; }
 .sig .line { width: 200px; border-top: 2px solid #1e3a5f; margin-bottom: 4px; }
 .sig .lbl { font-size: 8.5pt; color: #555; text-transform: uppercase; }
-.footer-band { height: 6px; background: #1e3a5f !important; margin-top: 6px; }
+.footer-band { height: 6px; background: #1e3a5f !important; margin: 6px -10mm 0; }
 .stamp-img { height: 64px; max-width: 200px; object-fit: contain; display: block; margin: 0 auto 2px; }</style></head><body>
 <div class="nav-band">
   <div>
@@ -379,8 +379,8 @@ table.items tbody tr:nth-child(even) td { background: #f0f4f8 !important; }
     <div class="sig"><span class="stamp-slot"><img class="stamp-img" src="{{stamp}}" alt=""></span><div class="line"></div><div class="lbl">Authorized Signature</div></div>
     <div class="sig"><div class="line"></div><div class="lbl">Receiver's Signature &amp; Stamp</div></div>
   </div>
+  <div class="footer-band"></div>
 </div>
-<div class="footer-band"></div>
 </body></html>`,
   },
 
@@ -429,7 +429,7 @@ table.items tbody tr:nth-child(even) td { background: #f0fdf4 !important; }
 .sig { text-align: center; }
 .sig .line { width: 200px; border-top: 2px solid #0f766e; margin-bottom: 4px; }
 .sig .lbl { font-size: 8.5pt; color: #555; }
-.footer-accent { height: 6px; background: linear-gradient(135deg, #0f766e, #16a34a) !important; margin-top: 8px; }
+.footer-accent { height: 6px; background: linear-gradient(135deg, #0f766e, #16a34a) !important; margin: 8mm -10mm -8mm; }
 .stamp-img { height: 64px; max-width: 200px; object-fit: contain; display: block; margin: 0 auto 2px; }</style></head><body>
 <div class="banner">
   <div>
@@ -498,8 +498,8 @@ table.items tbody tr:nth-child(even) td { background: #f0fdf4 !important; }
     <div class="sig"><span class="stamp-slot"><img class="stamp-img" src="{{stamp}}" alt=""></span><div class="line"></div><div class="lbl">Authorized Signature</div></div>
     <div class="sig"><div class="line"></div><div class="lbl">Receiver's Signature &amp; Stamp</div></div>
   </div>
+  <div class="footer-accent"></div>
 </div>
-<div class="footer-accent"></div>
 </body></html>`,
   },
 
@@ -1329,7 +1329,7 @@ table.items tbody tr:nth-child(even) td { background: #f7f7e8 !important; }
 .sig { text-align: center; }
 .sig .line { width: 200px; border-top: 2px solid #166534; margin-bottom: 4px; }
 .sig .lbl { font-size: 8.5pt; color: #555; }
-.bot-band { height: 6px; background: linear-gradient(90deg, #166534, #ca8a04) !important; margin-top: 8px; }
+.bot-band { height: 6px; background: linear-gradient(90deg, #166534, #ca8a04) !important; margin: 8mm -10mm -8mm; }
 .stamp-img { height: 64px; max-width: 200px; object-fit: contain; display: block; margin: 0 auto 2px; }</style></head><body>
 <div class="top-band">
   <div>
@@ -1403,8 +1403,8 @@ table.items tbody tr:nth-child(even) td { background: #f7f7e8 !important; }
     <div class="sig"><span class="stamp-slot"><img class="stamp-img" src="{{stamp}}" alt=""></span><div class="line"></div><div class="lbl">Authorized Signature</div></div>
     <div class="sig"><div class="line"></div><div class="lbl">Receiver's Signature &amp; Stamp</div></div>
   </div>
+  <div class="bot-band"></div>
 </div>
-<div class="bot-band"></div>
 </body></html>`,
   },
 
@@ -1454,7 +1454,7 @@ table.items tbody tr:nth-child(even) td { background: #f0fdfa !important; }
 .sig { text-align: center; }
 .sig .line { width: 200px; border-top: 2px solid #0d9488; margin-bottom: 4px; }
 .sig .lbl { font-size: 8.5pt; color: #64748b; }
-.bot-slate { height: 5px; background: #475569 !important; margin-top: 8px; }
+.bot-slate { height: 5px; background: #475569 !important; margin: 8mm -10mm -8mm; }
 .stamp-img { height: 64px; max-width: 200px; object-fit: contain; display: block; margin: 0 auto 2px; }</style></head><body>
 <div class="hdr-band">
   <div>
@@ -1538,8 +1538,8 @@ table.items tbody tr:nth-child(even) td { background: #f0fdfa !important; }
     <div class="sig"><span class="stamp-slot"><img class="stamp-img" src="{{stamp}}" alt=""></span><div class="line"></div><div class="lbl">Authorized Signature</div></div>
     <div class="sig"><div class="line"></div><div class="lbl">Receiver's Signature &amp; Stamp</div></div>
   </div>
+  <div class="bot-slate"></div>
 </div>
-<div class="bot-slate"></div>
 </body></html>`,
   },
 
