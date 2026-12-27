@@ -1,4 +1,4 @@
-import { paginateInvoice } from "./paginateInvoice";
+import { paginateInvoice } from "./paginateInvoice.js";
 import { keepSignatureRoom } from "./printLayout.js";
 
 // Templates that don't define their own @page get a sane print default: a

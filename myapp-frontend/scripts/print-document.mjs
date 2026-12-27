@@ -7,8 +7,8 @@
 // documents.read scope. The bundle is merged with the app's own templateEngine,
 // turned into a PDF by headless Edge, and printed by SumatraPDF.
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -94,30 +94,64 @@ const merged = mergeTemplate(bundle.html, {
 if (/data-print-letterhead-top\s*=/i.test(merged))
   fail("This template uses a fitted letterhead. Print it from the screen for now.");
 
+// Node has no DOM, so mergeTemplate() could not pin the signature. Run the same
+// layout code in the page before Edge prints it, as the Print button does. Only
+// this script carries the nonce, so the policy blocks any script in the template.
+const util = (name) => join(here, "../src/utils", name);
+const inline = (name) => readFileSync(util(name), "utf8").replace(/^export /gm, "");
+const nonce = randomBytes(16).toString("base64");
+const paged = existsSync(util("paginateInvoice.js"));
+const layout = `<script nonce="${nonce}">
+${inline("printLayout.js")}
+${paged ? inline("paginateInvoice.js") : ""}
+applyPrintLayout(document);
+addEventListener("load", async () => {
+  ${paged ? "await paginateInvoice(document);" : ""}
+  keepSignatureRoom(document);
+});
+</script>`;
+const policy = `<meta http-equiv="Content-Security-Policy" content="script-src 'nonce-${nonce}'; object-src 'none'; frame-src 'none'; form-action 'none'">`;
+const page = withPrintCss(merged)
+  .replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, "")
+  .replace(/^(\s*<!doctype[^>]*>)?/i, (doctype) => doctype + policy)
+  .replace(/<\/body>(?![\s\S]*<\/body>)|$/i, (end) => layout + end);
+
 mkdirSync(a.out, { recursive: true });
 const stem = join(
   a.out,
   `${a.site || "site"}-${bundle.companyId}-${bundle.documentType}-${bundle.documentId}-${bundle.signed ? "signed" : "unsigned"}`,
 );
-writeFileSync(`${stem}.html`, withPrintCss(merged));
+writeFileSync(`${stem}.html`, page);
 const edge = [
   "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
   "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
 ].find(existsSync);
 if (!edge) fail("Microsoft Edge was not found; it turns the page into a PDF.");
-execFileSync(
-  edge,
-  [
-    "--headless=new",
-    "--disable-gpu",
-    "--no-first-run",
-    "--no-pdf-header-footer",
-    `--user-data-dir=${join(a.out, ".edge")}`,
-    `--print-to-pdf=${stem}.pdf`,
-    pathToFileURL(`${stem}.html`).href,
-  ],
-  { stdio: "ignore" },
-);
+// Headless Edge now and then never exits, so each try has a limit. The old PDF
+// goes first, or a failed run would print the previous copy.
+for (let attempt = 1; attempt <= 3; attempt++) {
+  rmSync(`${stem}.pdf`, { force: true });
+  try {
+    execFileSync(
+      edge,
+      [
+        "--headless=new",
+        "--disable-gpu",
+        "--no-first-run",
+        "--no-pdf-header-footer",
+        "--virtual-time-budget=10000",
+        `--user-data-dir=${join(a.out, `.edge${attempt}`)}`,
+        `--print-to-pdf=${stem}.pdf`,
+        pathToFileURL(`${stem}.html`).href,
+      ],
+      { stdio: "ignore", timeout: 30_000 },
+    );
+    break;
+  } catch (error) {
+    if (error.code !== "ETIMEDOUT") throw error;
+    rmSync(`${stem}.pdf`, { force: true });
+  }
+}
 if (!existsSync(`${stem}.pdf`)) fail("Edge did not produce a PDF.");
 console.log(
   `PDF: ${stem}.pdf  (template #${bundle.template.id} "${bundle.template.name}", ${bundle.signed ? "signed" : "unsigned"})`,
