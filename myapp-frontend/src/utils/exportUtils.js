@@ -97,13 +97,19 @@ async function waitForImages(root, timeoutMs = 5000) {
   const pending = imgs.filter((img) => !img.complete || img.naturalWidth === 0);
   if (pending.length === 0) return;
 
-  const settled = pending.map((img) => new Promise((resolve) => {
-    // decode() reports when the bytes are ready to PAINT, which is what
-    // html2canvas needs; load alone can fire a beat earlier.
-    if (typeof img.decode === "function") { img.decode().then(resolve, resolve); return; }
-    img.addEventListener("load", resolve, { once: true });
-    img.addEventListener("error", resolve, { once: true });
-  }));
+  const settled = pending.map(
+    (img) =>
+      new Promise((resolve) => {
+        // decode() reports when the bytes are ready to PAINT, which is what
+        // html2canvas needs; load alone can fire a beat earlier.
+        if (typeof img.decode === "function") {
+          img.decode().then(resolve, resolve);
+          return;
+        }
+        img.addEventListener("load", resolve, { once: true });
+        img.addEventListener("error", resolve, { once: true });
+      }),
+  );
 
   await Promise.race([
     Promise.all(settled),
@@ -190,7 +196,11 @@ export async function renderIntoPdf(pdf, html, opts = {}) {
     if (composed.length) {
       for (let i = 0; i < composed.length; i++) {
         if (i) pdf.addPage();
-        const canvas = await html2canvas(composed[i], { scale: 2, useCORS: true, backgroundColor: "#fff" });
+        const canvas = await html2canvas(composed[i], {
+          scale: 2,
+          useCORS: true,
+          backgroundColor: "#fff",
+        });
         pdf.addImage(canvas.toDataURL("image/jpeg", 0.98), "JPEG", 12, 12, 186, 273);
       }
       return composed.length;
@@ -202,7 +212,12 @@ export async function renderIntoPdf(pdf, html, opts = {}) {
       windowWidth: renderWidth,
     });
     const footerCanvas = footerHolder
-      ? await html2canvas(footerHolder, { scale: 2, useCORS: true, letterRendering: true, windowWidth: renderWidth })
+      ? await html2canvas(footerHolder, {
+          scale: 2,
+          useCORS: true,
+          letterRendering: true,
+          windowWidth: renderWidth,
+        })
       : null;
     const imgData = canvas.toDataURL("image/jpeg", 0.98);
     const pageW = orientation === "landscape" ? 297 : 210;
@@ -214,17 +229,24 @@ export async function renderIntoPdf(pdf, html, opts = {}) {
     const imgH = (canvas.height * drawW) / canvas.width;
 
     // Same signature on the bottom of every page as the print path produces.
-    const footerData = footerCanvas && footerCanvas.height
-      ? footerCanvas.toDataURL("image/png")
-      : null;
+    const footerData =
+      footerCanvas && footerCanvas.height ? footerCanvas.toDataURL("image/png") : null;
     const footerMmH = footerData ? (footerCanvas.height * drawW) / footerCanvas.width : 0;
     const stampFooter = () => {
-      if (footerData) pdf.addImage(footerData, "PNG", drawX, pageH - marginMm - footerMmH, drawW, footerMmH);
+      if (footerData)
+        pdf.addImage(footerData, "PNG", drawX, pageH - marginMm - footerMmH, drawW, footerMmH);
     };
 
     let pagesAdded = 0;
     if (imgH <= pageH * 1.02) {
-      pdf.addImage(imgData, "JPEG", drawX, sideMarginMm ? marginMm : 0, drawW, Math.min(imgH, pageH));
+      pdf.addImage(
+        imgData,
+        "JPEG",
+        drawX,
+        sideMarginMm ? marginMm : 0,
+        drawW,
+        Math.min(imgH, pageH),
+      );
       stampFooter();
       pagesAdded = 1;
     } else {
@@ -235,7 +257,7 @@ export async function renderIntoPdf(pdf, html, opts = {}) {
       // "combined" and rows were cut flush). Content is sliced into
       // (pageH − 2·margin) tall bands, each drawn `marginMm` down from the top.
       const contentMm = pageH - marginMm * 2;
-      const pageCanvasH = (canvas.width * contentMm) / drawW;   // slice height in canvas px
+      const pageCanvasH = (canvas.width * contentMm) / drawW; // slice height in canvas px
 
       // Cut in the gaps between rows rather than at fixed offsets. The scale is
       // MEASURED off the canvas rather than assumed to be opts.scale: html2canvas
@@ -320,9 +342,12 @@ export async function exportToExcel(html, filename, sheetName) {
         fitToHeight: 0,
         horizontalCentered: true,
         margins: {
-          left: 0.25, right: 0.25,
-          top: 0.25, bottom: 0.25,
-          header: 0, footer: 0,
+          left: 0.25,
+          right: 0.25,
+          top: 0.25,
+          bottom: 0.25,
+          header: 0,
+          footer: 0,
         },
       },
     });
@@ -385,8 +410,10 @@ export async function exportToExcel(html, filename, sheetName) {
 
     const buf = await wb.xlsx.writeBuffer();
     saveAs(
-      new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
-      `${filename}.xlsx`
+      new Blob([buf], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      }),
+      `${filename}.xlsx`,
     );
   } finally {
     document.body.removeChild(wrapper);
