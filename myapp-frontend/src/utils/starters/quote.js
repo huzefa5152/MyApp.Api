@@ -1125,7 +1125,7 @@ tbody tr:nth-child(even) td{background:#f1f8f2 !important;}
 .bank-details strong{color:#1b5e20;}
 .sig{display:flex;justify-content:flex-end;margin-top:36px;}
 .sig .b{text-align:center;}.sig .line{width:180px;border-top:2px solid #1b5e20;}.sig .l{font-size:10.5px;color:#555;margin-top:3px;}
-.bottom-strip{height:6px;background:linear-gradient(90deg,#1b5e20,#f9a825,#1b5e20) !important;margin-top:14px;}
+.bottom-strip{height:6px;background:linear-gradient(90deg,#1b5e20,#f9a825,#1b5e20) !important;margin:14px -18px 0;}
 @media print{@page{size:A4;margin:0 0 0 0;}}
   td.qpic{text-align:center;vertical-align:top;}
   .qimgbox{width:96px;height:96px;margin:0 auto;display:flex;align-items:flex-start;justify-content:center;overflow:hidden;}
@@ -1189,9 +1189,11 @@ tbody tr:nth-child(even) td{background:#f1f8f2 !important;}
     </div>
     <div class="words"><strong>Amount in Words:</strong> {{amountInWords}}</div>
     {{#if notes}}<div class="notes"><strong>Terms &amp; Conditions:</strong><br>{{{nl2br notes}}}</div>{{/if}}
-    <div class="sig"><span class="stamp-slot"><img class="stamp-img" src="{{stamp}}" alt=""></span><div class="b"><div class="line"></div><div class="l">For {{companyBrandName}}</div></div></div>
+    <div class="footer-sect">
+      <div class="sig"><span class="stamp-slot"><img class="stamp-img" src="{{stamp}}" alt=""></span><div class="b"><div class="line"></div><div class="l">For {{companyBrandName}}</div></div></div>
+      <div class="bottom-strip"></div>
+    </div>
   </div>
-  <div class="bottom-strip"></div>
 </body></html>`,
   },
   {

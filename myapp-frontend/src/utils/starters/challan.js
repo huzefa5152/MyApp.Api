@@ -449,11 +449,13 @@ tbody tr:nth-child(even) td { background: #fdf8ee !important; }
   </tbody>
 </table>
 <div class="received">Received the above goods in good order &amp; condition.</div>
+<div class="footer-sect">
 <div class="footer">
   <div class="sig"><span class="stamp-slot"><img class="stamp-img" src="{{stamp}}" alt=""></span><div class="line"></div><div class="label">Authorized Signature</div></div>
   <div class="sig"><div class="line"></div><div class="label">Receiver&apos;s Signature &amp; Stamp</div></div>
 </div>
 <div class="gold-bottom"></div>
+</div>
 </body></html>`,
   },
 
