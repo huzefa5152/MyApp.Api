@@ -16,7 +16,7 @@
  */
 import assert from "node:assert";
 
-const { choosePageCuts } = await import(
+const { choosePageCuts, singlePageFooterGap } = await import(
   new URL("../myapp-frontend/src/utils/pdfPageCuts.js", import.meta.url).href
 );
 
@@ -115,6 +115,19 @@ check("the 40-row case cuts EARLIER than the blind fixed cut", () => {
   const ends = choosePageCuts(CUTS, PAGE, TOTAL);
   assert.ok(ends[0] < PAGE, `first page still ends at ${ends[0]}`);
   assert.ok(CUTS.includes(ends[0]), `${ends[0]} is not a row edge`);
+});
+
+check("a one-page document keeps the usual gap under its signature", () => {
+  assert.strictEqual(singlePageFooterGap(297, 200, 25, 8), 8);
+});
+
+check("a tight page gives up the gap before it adds a page", () => {
+  assert.strictEqual(singlePageFooterGap(297, 268, 25, 8), 4);
+});
+
+check("a signature that would cover the content goes to a second page", () => {
+  assert.strictEqual(singlePageFooterGap(297, 280, 25, 8), null);
+  assert.strictEqual(singlePageFooterGap(297, 271, 25, 8), null);
 });
 
 console.log(`\n${pass} passed, ${failures.length} failed`);
