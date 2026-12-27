@@ -293,6 +293,7 @@ Publish output optimized from 79 MB to 37 MB via:
 
 ## Changelog
 
+- **2026-12-28:** Printing no longer adds a last page that holds only the signature. At some lengths only the blank space under a document ran past the page, and the browser opened one more page for it. It showed on challans, orders, purchase bills, notes and vouchers at a few item counts.
 - **2026-12-27:** Documents printed through MCP are now laid out as the Print button lays them out: the signature sits at the foot of every page and the totals keep clear of it. Scripts inside a template do not run, and a print that Edge leaves hanging is retried. The print script starts again on this line, where a missing file extension had stopped it.
 - **2026-12-27:** In the ready-made Boxed Traditional Challan and Goods Receipt, the signature box prints in one piece at the foot of every page. Only its last cell used to be placed there, with the rest left under the items.
 - **2026-12-27:** On printed documents the signature no longer runs into the totals, amount in words or notes when they fall near the foot of a page. Every design keeps room for the signature on every page, saved templates included, and totals move to the next page whole.

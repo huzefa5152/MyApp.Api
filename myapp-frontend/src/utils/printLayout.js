@@ -138,6 +138,7 @@ const FLOW_ONLY = [
 ].join(",");
 
 const MARK = "mpl"; // merged-print-layout
+const MEDIA = "img,svg,canvas,hr,input";
 
 /**
  * Climbing into a wrapper that dwarfs the signature would repeat a whole terms
@@ -320,6 +321,58 @@ export function applyPrintLayout(doc) {
 }
 
 /**
+ * Drop the blank space a document ends with. Padding, margins and an empty
+ * footer box below the last line print nothing, but when only they ran past the
+ * page the browser opened one more page for them, holding just the repeated
+ * signature. A box that shows its own edge (border, background) keeps its shape.
+ */
+function trimBlankEnd(doc, pinned) {
+  const view = doc.defaultView;
+  const inFlow = (el) => {
+    const { display, position, float } = view.getComputedStyle(el);
+    return display !== "none" && !/fixed|absolute/.test(position) && float === "none";
+  };
+  const painted = (el) => {
+    const css = view.getComputedStyle(el);
+    return (
+      parseFloat(css.borderTopWidth) > 0 ||
+      parseFloat(css.borderBottomWidth) > 0 ||
+      css.backgroundImage !== "none" ||
+      !/^(transparent|rgba\(0, 0, 0, 0\))$/.test(css.backgroundColor)
+    );
+  };
+  const blank = (el) =>
+    !el.textContent.trim() &&
+    !el.matches(MEDIA) &&
+    !el.querySelector(MEDIA) &&
+    ![el, ...el.querySelectorAll("*")].some(painted);
+  const set = (el, name, value) => el.style.setProperty(name, value, "important");
+
+  let box = doc.body;
+  while (box) {
+    // Without a pinned signature the closing block is still in the flow, and its
+    // own spacing is what holds it off the page edge.
+    if (pinned) {
+      if (box !== doc.body) set(box, "margin-bottom", "0");
+      if (box !== doc.body && painted(box)) return;
+      if (!box.classList.contains(`${MARK}-flow`)) set(box, "padding-bottom", "0");
+    }
+    let last = box.lastElementChild;
+    while (last && (!inFlow(last) || blank(last))) {
+      const previous = last.previousElementSibling;
+      if (inFlow(last)) set(last, "display", "none");
+      last = previous;
+    }
+    // Text after the last element is what the box ends with.
+    for (let node = last?.nextSibling; node; node = node.nextSibling)
+      if (node.nodeType === 3 && node.data.trim()) return;
+    if (!pinned || !last || last.matches(`table,${MEDIA}`)) return;
+    if (!/^(block|flow-root|list-item)$/.test(view.getComputedStyle(last).display)) return;
+    box = last;
+  }
+}
+
+/**
  * Keep the signature's real height free at the foot of EVERY printed page.
  *
  * The <tfoot> reservation above only covers the item table: totals, amount in
@@ -328,12 +381,17 @@ export function applyPrintLayout(doc) {
  * the print window just before printing. Where it does not run (the browser has
  * no box-decoration-break, or the page is printed without script) the <tfoot>
  * reservation still stands.
+ *
+ * It also drops the blank space the document ends with, so that never opens a
+ * page of its own.
  */
 export function keepSignatureRoom(doc) {
-  const fixed = doc?.querySelector(`.${MARK}-fixed`);
-  const spacer = doc?.querySelector(`.${MARK}-spacer`);
-  const view = doc?.defaultView;
-  if (!fixed || !spacer || !view?.CSS?.supports("box-decoration-break", "clone")) return false;
+  if (!doc?.defaultView || doc.querySelector("[data-invoice-pages]")) return false;
+  const fixed = doc.querySelector(`.${MARK}-fixed`);
+  const spacer = doc.querySelector(`.${MARK}-spacer`);
+  if (!fixed) trimBlankEnd(doc, false);
+  const view = doc.defaultView;
+  if (!fixed || !spacer || !view.CSS?.supports("box-decoration-break", "clone")) return false;
   // A template that hides the spacer keeps the room itself.
   if (doc.querySelector(`.${MARK}-flow`) || !spacer.getClientRects().length) return false;
 
@@ -352,6 +410,9 @@ export function keepSignatureRoom(doc) {
   const children = Array.from(doc.body.childNodes).filter((node) => node !== fixed);
   doc.body.insertBefore(flow, doc.body.firstChild);
   flow.append(...children);
+  // Its reservation row is not needed now, and an empty row still has a height.
+  spacer.closest("tr")?.style.setProperty("display", "none", "important");
+  trimBlankEnd(doc, true);
   return true;
 }
 
