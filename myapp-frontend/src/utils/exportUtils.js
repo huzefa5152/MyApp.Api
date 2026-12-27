@@ -138,11 +138,13 @@ export async function renderIntoPdf(pdf, html, opts = {}) {
 
   try {
     const headerCanvas = repeatHeader
-      ? await html2canvas(repeatHeader, { scale: 2, useCORS: true, windowWidth: 796 }) : null;
+      ? await html2canvas(repeatHeader, { scale: 2, useCORS: true, windowWidth: 796 })
+      : null;
     repeatHeader?.remove();
     await document.fonts.ready;
-    await Promise.all(Array.from(content.querySelectorAll("img")).map((img) =>
-      img.decode().catch(() => {})));
+    await Promise.all(
+      Array.from(content.querySelectorAll("img")).map((img) => img.decode().catch(() => {})),
+    );
     const canvas = await html2canvas(content, {
       scale: 2,
       useCORS: true,
@@ -150,7 +152,12 @@ export async function renderIntoPdf(pdf, html, opts = {}) {
       windowWidth: 796,
     });
     const footerCanvas = footerHolder
-      ? await html2canvas(footerHolder, { scale: 2, useCORS: true, letterRendering: true, windowWidth: 796 })
+      ? await html2canvas(footerHolder, {
+          scale: 2,
+          useCORS: true,
+          letterRendering: true,
+          windowWidth: 796,
+        })
       : null;
     const imgData = canvas.toDataURL("image/jpeg", 0.98);
     const pageW = pdf.internal.pageSize.getWidth();
@@ -161,12 +168,12 @@ export async function renderIntoPdf(pdf, html, opts = {}) {
     const marginMm = opts.marginMm ?? 8;
 
     // Same signature on the bottom of every page as the print path produces.
-    const footerData = footerCanvas && footerCanvas.height
-      ? footerCanvas.toDataURL("image/png")
-      : null;
+    const footerData =
+      footerCanvas && footerCanvas.height ? footerCanvas.toDataURL("image/png") : null;
     const footerMmH = footerData ? (footerCanvas.height * drawW) / footerCanvas.width : 0;
     const stampFooter = () => {
-      if (footerData) pdf.addImage(footerData, "PNG", inset, pageH - marginMm - footerMmH, drawW, footerMmH);
+      if (footerData)
+        pdf.addImage(footerData, "PNG", inset, pageH - marginMm - footerMmH, drawW, footerMmH);
     };
 
     let pagesAdded = 0;
@@ -183,19 +190,20 @@ export async function renderIntoPdf(pdf, html, opts = {}) {
       // "combined" and rows were cut flush). Content is sliced into
       // (pageH − 2·margin) tall bands, each drawn `marginMm` down from the top.
       const contentMm = pageH - marginMm * 2;
-      const pageCanvasH = (canvas.width * contentMm) / drawW;   // slice height in canvas px
+      const pageCanvasH = (canvas.width * contentMm) / drawW; // slice height in canvas px
 
       // Cut in the gaps between rows rather than at fixed offsets. The scale is
       // MEASURED off the canvas rather than assumed: html2canvas rounds, and a
       // half-pixel error compounds down a long document.
       const cuts = atomicCutPoints(content, canvas.height / (content.scrollHeight || 1));
-      const headerMmH = headerCanvas ? headerCanvas.height * drawW / headerCanvas.width : 0;
+      const headerMmH = headerCanvas ? (headerCanvas.height * drawW) / headerCanvas.width : 0;
       const pageEnds = [];
       let start = 0;
       while (start < canvas.height) {
-        const reserved = pageEnds.length ? headerMmH * canvas.width / drawW : 0;
+        const reserved = pageEnds.length ? (headerMmH * canvas.width) / drawW : 0;
         const shiftedCuts = cuts.filter((c) => c > start).map((c) => c - start);
-        const end = start + choosePageCuts(shiftedCuts, pageCanvasH - reserved, canvas.height - start)[0];
+        const end =
+          start + choosePageCuts(shiftedCuts, pageCanvasH - reserved, canvas.height - start)[0];
         pageEnds.push(end);
         start = end;
       }
@@ -212,7 +220,15 @@ export async function renderIntoPdf(pdf, html, opts = {}) {
         const sliceData = page.toDataURL("image/jpeg", 0.98);
         const sliceMmH = (sliceH * drawW) / canvas.width;
         const headerHeight = pageNum > 0 ? headerMmH : 0;
-        if (headerHeight) pdf.addImage(headerCanvas.toDataURL("image/png"), "PNG", inset, marginMm, drawW, headerHeight);
+        if (headerHeight)
+          pdf.addImage(
+            headerCanvas.toDataURL("image/png"),
+            "PNG",
+            inset,
+            marginMm,
+            drawW,
+            headerHeight,
+          );
         pdf.addImage(sliceData, "JPEG", inset, marginMm + headerHeight, drawW, sliceMmH);
         stampFooter();
         y = end;
@@ -277,9 +293,12 @@ export async function exportToExcel(html, filename, sheetName) {
         fitToHeight: 0,
         horizontalCentered: true,
         margins: {
-          left: 0.25, right: 0.25,
-          top: 0.25, bottom: 0.25,
-          header: 0, footer: 0,
+          left: 0.25,
+          right: 0.25,
+          top: 0.25,
+          bottom: 0.25,
+          header: 0,
+          footer: 0,
         },
       },
     });
@@ -342,8 +361,10 @@ export async function exportToExcel(html, filename, sheetName) {
 
     const buf = await wb.xlsx.writeBuffer();
     saveAs(
-      new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
-      `${filename}.xlsx`
+      new Blob([buf], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      }),
+      `${filename}.xlsx`,
     );
   } finally {
     document.body.removeChild(wrapper);
