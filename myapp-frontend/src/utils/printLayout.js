@@ -237,8 +237,10 @@ const STYLE = `
    the tfoot holding the reservation is forced back. */
 tfoot.${MARK}-foot { display: table-footer-group !important; }
 /* ~90 templates rule their item table through a bare td selector, which would
-   otherwise draw the reservation as a visible empty bordered row. */
-.${MARK}-cell {
+   otherwise draw the reservation as a visible empty bordered row. Others shade
+   their total row with "table.x tfoot td { background: ... !important }", so the
+   selector has to outrank that too or the room prints as a coloured block. */
+table tfoot tr td.${MARK}-cell.${MARK}-cell {
   border: 0 !important;
   padding: 0 !important;
   background: transparent !important;
