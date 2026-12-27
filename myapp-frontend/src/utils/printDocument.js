@@ -7,11 +7,9 @@
 export function withPrintCss(html) {
   if (/@page/i.test(html)) return html;
   const printCss =
-    "<style>@media print{@page{size:A4;margin:12mm;}thead{display:table-header-group;}"
-    + "tr,.no-break{page-break-inside:avoid;}}</style>";
-  return /<\/head>/i.test(html)
-    ? html.replace(/<\/head>/i, printCss + "</head>")
-    : printCss + html;
+    "<style>@media print{@page{size:A4;margin:12mm;}thead{display:table-header-group;}" +
+    "tr,.no-break{page-break-inside:avoid;}}</style>";
+  return /<\/head>/i.test(html) ? html.replace(/<\/head>/i, printCss + "</head>") : printCss + html;
 }
 
 /**
