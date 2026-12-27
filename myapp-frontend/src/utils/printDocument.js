@@ -1,4 +1,5 @@
 import { paginateInvoice } from "./paginateInvoice";
+import { keepSignatureRoom } from "./printLayout.js";
 
 // Templates that don't define their own @page get a sane print default: a
 // top+bottom page margin (so a multi-page doc doesn't butt page-to-page —
@@ -50,6 +51,7 @@ export function writeAndPrint(w, html, { timeoutMs = 5000 } = {}) {
       return;
     }
     if (w.closed) return;
+    keepSignatureRoom(w.document);
     w.focus();
     w.onafterprint = () => w.close();
     w.print();

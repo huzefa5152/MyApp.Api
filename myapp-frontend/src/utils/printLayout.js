@@ -249,6 +249,16 @@ table tfoot tr td.${MARK}-cell.${MARK}-cell {
 html, body { height: auto !important; }
 body { display: block !important; min-height: 0 !important; }
 @media print {
+  /* Set by keepSignatureRoom() once the signature has been measured. The padding
+     is repeated on every page, so totals and notes keep clear of the signature
+     as well as the item rows; the <tfoot> reservation is then not needed. */
+  .${MARK}-flow {
+    padding-bottom: var(--${MARK}-room);
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  .${MARK}-flow .${MARK}-spacer { display: none !important; }
+  .${MARK}-flow :is(tr, .no-break, .totals-wrap, .totals, .words, .notes) { break-inside: avoid; }
   /* 12 templates disable the repeating header with display:table-row-group.
      Now that documents genuinely flow onto page 2, it has to come back. */
   thead { display: table-header-group !important; }
@@ -306,6 +316,42 @@ export function applyPrintLayout(doc) {
   style.id = MARK + "-style";
   style.textContent = STYLE;
   (doc.head || doc.body).appendChild(style);
+  return true;
+}
+
+/**
+ * Keep the signature's real height free at the foot of EVERY printed page.
+ *
+ * The <tfoot> reservation above only covers the item table: totals, amount in
+ * words and notes come after it, and printed underneath the signature when they
+ * fell near the foot of a page. This needs a laid-out document, so it runs in
+ * the print window just before printing. Where it does not run (the browser has
+ * no box-decoration-break, or the page is printed without script) the <tfoot>
+ * reservation still stands.
+ */
+export function keepSignatureRoom(doc) {
+  const fixed = doc?.querySelector(`.${MARK}-fixed`);
+  const spacer = doc?.querySelector(`.${MARK}-spacer`);
+  const view = doc?.defaultView;
+  if (!fixed || !spacer || !view?.CSS?.supports("box-decoration-break", "clone")) return false;
+  // A template that hides the spacer keeps the room itself.
+  if (doc.querySelector(`.${MARK}-flow`) || !spacer.getClientRects().length) return false;
+
+  // Measured at paper width, so a caption that wraps on paper is counted.
+  const before = fixed.style.cssText;
+  fixed.style.width = "190mm";
+  fixed.style.right = "auto";
+  const height = Math.ceil(fixed.getBoundingClientRect().height);
+  fixed.style.cssText = before;
+  if (!height) return false;
+
+  const flow = doc.createElement("div");
+  flow.className = `${MARK}-flow`;
+  flow.style.setProperty(`--${MARK}-room`, `${height}px`);
+  // The pinned block takes its side padding from its parent, so it stays put.
+  const children = Array.from(doc.body.childNodes).filter((node) => node !== fixed);
+  doc.body.insertBefore(flow, doc.body.firstChild);
+  flow.append(...children);
   return true;
 }
 
