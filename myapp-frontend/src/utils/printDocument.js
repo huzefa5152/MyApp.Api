@@ -61,12 +61,12 @@ async function shrinkLargeImages(imgs) {
  * @param {string} html  merged template HTML (already run through mergeTemplate)
  * @param {{timeoutMs?: number}} [opts]  max wait before printing anyway
  */
-export function writeAndPrint(w, html, { timeoutMs = 5000 } = {}) {
+export function writeAndPrint(w, html, { timeoutMs = 5000, prepared = false } = {}) {
   if (!w || w.closed) return;
-  if (/data-print-letterhead-top\s*=/i.test(html)) {
+  if (!prepared && /data-print-letterhead-top\s*=|class\s*=\s*["'][^"']*\bsig/i.test(html)) {
     import("./exportUtils")
       .then(({ prepareLetterheadPrint }) => prepareLetterheadPrint(html))
-      .then((prepared) => writeAndPrint(w, prepared, { timeoutMs }))
+      .then((ready) => writeAndPrint(w, ready, { timeoutMs, prepared: true }))
       .catch(() => {
         if (!w.closed)
           w.document.body.textContent =

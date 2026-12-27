@@ -1,5 +1,11 @@
 import { saveAs } from "file-saver";
 import { PRINT_CSP_META } from "./printSafety.js";
+import {
+  findSignature,
+  markLongDocument,
+  pageMargins,
+  unmarkLongDocument,
+} from "./signaturePlacement.js";
 
 /**
  * Parse full HTML document, extract CSS from <style> tags and body content.
@@ -66,7 +72,7 @@ export function createStyledContainer(css, bodyHtml) {
       `<!DOCTYPE html><html><head><meta charset="utf-8">${PRINT_CSP_META}</head><body></body></html>`,
     );
     renderDocument.close();
-    let scopedCss = unwrapPrintMedia(css).replace(/\bbody\b/g, ".pdf-content");
+    let scopedCss = unwrapPrintMedia(css).replace(/(?<![.#\w-])body\b/g, ".pdf-content");
     scopedCss = scopedCss.replace(/min-height\s*:\s*100vh\s*;?/g, "");
     const style = renderDocument.createElement("style");
     style.textContent =
@@ -168,7 +174,8 @@ export function safeCut(bands, from, proposed) {
   for (let pass = 0; pass <= bands.length; pass++) {
     let moved = false;
     for (const b of bands) {
-      if (b.start < cut && b.end > cut) {
+      // Rows share a hairline; counting it would climb the whole table.
+      if (b.start < cut - 1 && b.end > cut + 1) {
         cut = b.start;
         moved = true;
       }
@@ -217,6 +224,34 @@ function tableHeaderBands(root, pxRatio, pageHeightPx) {
   });
 }
 
+/** A PDF that will not fit one page gets its signature at the foot of the last. */
+function markForPdf(content) {
+  if (content.querySelector("[data-print-letterhead-top]")) return;
+  const signature = findSignature(content);
+  // Some templates fix the page at one sheet; what runs past it was left out.
+  content.style.height = "auto";
+  const { width, height } = content.getBoundingClientRect();
+  if (!signature || (height * PAGE_W_MM) / width <= PAGE_H_MM / MIN_FIT_SCALE) return;
+  markLongDocument(content, signature, {
+    top: MULTIPAGE_MARGIN_MM,
+    bottom: MULTIPAGE_MARGIN_MM,
+  });
+}
+
+/** Should the signature's place not work out, the document still exports. */
+function planLongPdf(pdf, canvas, content) {
+  try {
+    return paginateOntoPdf(pdf, canvas, content);
+  } catch (error) {
+    if (!content.querySelector("[data-print-long]")) throw error;
+    unmarkLongDocument(content);
+    while (pdf.getNumberOfPages() > 1) pdf.deletePage(pdf.getNumberOfPages());
+    pdf.deletePage(1);
+    pdf.addPage();
+    return paginateOntoPdf(pdf, canvas, content);
+  }
+}
+
 /**
  * Export rendered template HTML to PDF.
  *
@@ -243,6 +278,7 @@ export async function exportToPdf(html, filename, opts = {}) {
         Array.from(content.querySelectorAll("img")).map((image) => image.decode().catch(() => {})),
       );
     }
+    markForPdf(content);
     const canvas = await html2canvas(content, {
       scale: 2,
       useCORS: true,
@@ -250,7 +286,7 @@ export async function exportToPdf(html, filename, opts = {}) {
       windowWidth: 796,
     });
     const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
-    const layout = paginateOntoPdf(pdf, canvas, content);
+    const layout = planLongPdf(pdf, canvas, content);
 
     if (typeof opts.onLayout === "function") opts.onLayout({ ...layout, content });
     pdf.save(`${filename}.pdf`);
@@ -360,6 +396,12 @@ function paginateOntoPdf(pdf, canvas, content, onPage) {
         if (finalBand.end - finalBand.start > maxSlicePx)
           throw new Error("The signature block is taller than the available letterhead area.");
         bands.push(finalBand);
+        // The signature never goes to a page without the last item and the totals.
+        const closing = content.querySelector("[data-print-closing]");
+        if (closing) {
+          const start = (closing.getBoundingClientRect().top - rootRect.top) * pxRatio;
+          if (finalBand.end - start < maxSlicePx * 0.6) bands.push({ start, end: finalBand.end });
+        }
       }
 
       // On a letterhead the document's own bottom padding is not content: when
@@ -458,7 +500,8 @@ function paginateOntoPdf(pdf, canvas, content, onPage) {
         });
         if (isLast) break;
       }
-      layout.mode = margins ? "letterhead" : "multipage";
+      const letterhead = margins && !stationery.hasAttribute("data-print-long");
+      layout.mode = letterhead ? "letterhead" : "multipage";
       layout.pages = pageNum;
     }
   }
@@ -491,7 +534,7 @@ export function buildMergedPrintDocument(htmlDocs, title = "Tax Invoices") {
   for (const doc of htmlDocs) {
     const { css, bodyHtml } = parseHtml(doc);
     const scoped = css
-      .replace(/\bbody\b/g, `.${MERGED_PAGE_CLASS}`)
+      .replace(/(?<![.#\w-])body\b/g, `.${MERGED_PAGE_CLASS}`)
       // A template sized to fill the viewport would collapse or overflow once
       // it's one of many stacked pages — the page box below sets the real size.
       .replace(/min-height\s*:\s*100vh\s*;?/g, "")
@@ -625,6 +668,7 @@ export async function renderPdfBlob(html) {
         Array.from(content.querySelectorAll("img")).map((image) => image.decode().catch(() => {})),
       );
     }
+    markForPdf(content);
     const canvas = await html2canvas(content, {
       scale: 2,
       useCORS: true,
@@ -632,7 +676,7 @@ export async function renderPdfBlob(html) {
       windowWidth: 796,
     });
     const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
-    paginateOntoPdf(pdf, canvas, content);
+    planLongPdf(pdf, canvas, content);
     return pdf.output("blob");
   } finally {
     document.body.removeChild(wrapper);
@@ -788,7 +832,7 @@ function letterheadPageHtml(content, slice, next, pageHeight) {
   };
   const markOutside = (table, side) => {
     for (let el = table; el !== content; el = el.parentElement) {
-      if (side === "previousElementSibling") mark(el, "top");
+      mark(el, side === "previousElementSibling" ? "top" : "bottom");
       for (let sib = el[side]; sib; sib = sib[side]) mark(sib, "gone");
     }
   };
@@ -801,20 +845,28 @@ function letterheadPageHtml(content, slice, next, pageHeight) {
   if (after) {
     markOutside(after, "nextElementSibling");
     rowsOf(after).forEach((row) => middle(row) > slice.end && mark(row, "gone"));
+    // The total closes the table, so it belongs to the page where the table ends.
+    if (after.tFoot) mark(after.tFoot, "gone");
   }
   const final = next ? null : content.querySelector("[data-print-final-block]");
   const finalRect = final?.getBoundingClientRect();
   if (finalRect?.height > 0) {
     mark(final, "final");
-    for (let el = final.parentElement; el !== content; el = el.parentElement) mark(el, "static");
+    for (let el = final.parentElement; el !== content; el = el.parentElement)
+      ["static", "bottom"].forEach((value) => mark(el, value));
   }
 
   // Without its other rows a table would choose new column widths.
   const widths = [];
   for (const table of new Set([before, after])) {
-    const cells = [...(table?.rows || [])].find((row) =>
-      Array.from(row.cells).every((cell) => cell.colSpan === 1),
-    )?.cells;
+    // The fullest plain row: under a two-level heading a shorter row of
+    // sub-headings comes first and does not cover every column.
+    const cells = [...(table?.rows || [])]
+      .filter((row) => Array.from(row.cells).every((cell) => cell.colSpan === 1))
+      .reduce(
+        (best, row) => (best && best.cells.length >= row.cells.length ? best : row),
+        null,
+      )?.cells;
     if (!cells) continue;
     mark(table, `columns${widths.length}`);
     widths.push(Array.from(cells, (cell) => cell.getBoundingClientRect().width));
@@ -829,6 +881,9 @@ function letterheadPageHtml(content, slice, next, pageHeight) {
     if (marks.includes("gone")) set("display", "none");
     if (marks.includes("static")) set("position", "static");
     if (marks.includes("top")) ["margin-top", "padding-top"].forEach((name) => set(name, "0"));
+    // Padding hanging past the page would make the browser push the last row off it.
+    if (marks.includes("bottom"))
+      ["margin-bottom", "padding-bottom"].forEach((name) => set(name, "0"));
     const columns = widths[marks.find((m) => m.startsWith("columns"))?.slice(7)];
     if (columns) {
       el.querySelectorAll(":scope > colgroup").forEach((group) => group.remove());
@@ -851,11 +906,66 @@ function letterheadPageHtml(content, slice, next, pageHeight) {
     }
   });
   const top = before ? "padding-top:0!important;" : "";
-  return `<div class="pdf-content" style="top:0;left:0;height:${pageHeight}px;${top}">${copy.innerHTML}</div>`;
+  return `<div class="pdf-content" style="top:0;left:0;height:${pageHeight}px!important;${top}">${copy.innerHTML}</div>`;
+}
+
+const CSS_PX_PER_MM = 96 / 25.4;
+
+/**
+ * A printed document that runs past one page is laid out by the page planner,
+ * so its signature sits at the foot of the last page beside the totals. One
+ * that fits is returned untouched.
+ */
+async function markForPrint(html) {
+  const { css, bodyHtml } = parseHtml(html);
+  const margins = pageMargins(css);
+  if (!margins || !/class\s*=\s*["'][^"']*\bsig/i.test(bodyHtml)) return html;
+  const { wrapper, content } = createStyledContainer(css, bodyHtml);
+  try {
+    const signature = findSignature(content);
+    if (!signature) return html;
+    const doc = content.ownerDocument;
+    await doc.fonts.ready;
+    await Promise.all(
+      Array.from(content.querySelectorAll("img")).map((image) => image.decode().catch(() => {})),
+    );
+    // Lay it out at the width the template's own page margins leave.
+    const view = doc.defaultView;
+    const height = margins.first * CSS_PX_PER_MM;
+    content.style.width = `${(PAGE_W_MM - margins.left - margins.right) * CSS_PX_PER_MM}px`;
+    // A template that pads itself out to a page is as long as what it holds.
+    for (const el of [content, ...content.querySelectorAll("*")])
+      if (parseFloat(view.getComputedStyle(el).minHeight) > height / 2) el.style.minHeight = "0";
+    content.style.height = "auto";
+    // The browser drops a flex body's trailing padding at the page end, but gives
+    // a plain body's padding a page of its own.
+    const { display, paddingBottom } = view.getComputedStyle(content);
+    const used =
+      content.getBoundingClientRect().height - (display === "flex" ? parseFloat(paddingBottom) : 0);
+    if (used < height - 0.5) return html;
+    content.style.width = "";
+    const { paddingLeft, paddingRight } = view.getComputedStyle(content);
+    const wide = (padding, margin) => `${parseFloat(padding) + margin * CSS_PX_PER_MM}px!important`;
+    const paper = `body{height:auto!important;min-height:0!important;padding-left:${wide(paddingLeft, margins.left)};padding-right:${wide(paddingRight, margins.right)}}`;
+    markLongDocument(content, signature, {
+      top: margins.top,
+      bottom: Math.max(margins.bottom, MULTIPAGE_MARGIN_MM),
+    });
+    return `<html><head><style>${css}\n${paper}</style></head><body>${content.innerHTML}</body></html>`;
+  } finally {
+    wrapper.remove();
+  }
 }
 
 export async function prepareLetterheadPrint(html, singleDocument = false) {
-  if (!/data-print-letterhead-top\s*=/i.test(html)) return html;
+  if (!/data-print-letterhead-top\s*=/i.test(html)) {
+    // Several documents printed as one: each already starts on its own page.
+    if (html.includes(`class="${MERGED_PAGE_CLASS}"`)) return html;
+    const marked = await markForPrint(html).catch(() => html);
+    if (marked === html) return html;
+    // Anything the planner cannot place prints as the browser breaks it.
+    return prepareLetterheadPrint(marked, true).catch(() => html);
+  }
   if (!singleDocument) {
     const parsed = new DOMParser().parseFromString(html, "text/html");
     const documents = Array.from(parsed.body.children).filter((node) =>
@@ -931,10 +1041,10 @@ export async function prepareLetterheadPrint(html, singleDocument = false) {
     const scopedCss = unwrapPrintMedia(css)
       .replace(/@page\s*\{[^}]*\}/gi, "")
       .replace(/@media\s+screen\b/gi, "@media all")
-      .replace(/\bbody\b/g, ".pdf-content")
+      .replace(/(?<![.#\w-])body\b/g, ".pdf-content")
       .replace(/min-height\s*:\s*100vh\s*;?/g, "");
     const scale = ((PAGE_W_MM / 25.4) * 96) / canvas.width;
-    return `<!doctype html><html><head><meta charset="utf-8">${PRINT_CSP_META}<style>${scopedCss}</style><style>@page{size:A4;margin:0}html,body{margin:0;padding:0;background:#fff}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}section{position:relative;width:210mm;height:297mm;overflow:hidden;break-after:page;page-break-after:always}section:last-child{break-after:auto;page-break-after:auto}.lh-page{position:absolute;left:0;top:0;width:${canvas.width}px;height:${pageHeightPx}px;transform:scale(${scale});transform-origin:0 0}.lh-window{position:absolute;overflow:hidden}.lh-window>.pdf-content{position:absolute;box-sizing:border-box;width:${canvas.width}px;margin:0}</style></head><body>${pages.join("")}</body></html>`;
+    return `<!doctype html><html><head><meta charset="utf-8">${PRINT_CSP_META}<style>${scopedCss}</style><style>@page{size:A4;margin:0}html,body{margin:0;padding:0;background:#fff}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}section{position:relative;width:210mm;height:297mm;overflow:hidden;break-after:page;page-break-after:always}section:last-child{break-after:auto;page-break-after:auto}.lh-page{position:absolute;left:0;top:0;width:${canvas.width}px;height:${pageHeightPx}px;transform:scale(${scale});transform-origin:0 0}.lh-window{position:absolute;overflow:hidden}.lh-window thead,.lh-window tfoot{display:table-row-group!important}.lh-window>.pdf-content{position:absolute;box-sizing:border-box;width:${canvas.width}px;margin:0}</style></head><body>${pages.join("")}</body></html>`;
   } finally {
     wrapper.remove();
   }
