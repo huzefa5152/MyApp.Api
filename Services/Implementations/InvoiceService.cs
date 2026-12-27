@@ -215,6 +215,8 @@ namespace MyApp.Api.Services.Implementations
             Notes = inv.Notes,
             WithholdingTaxRate = inv.WithholdingTaxRate,
             WithholdingTaxAmount = inv.WithholdingTaxAmount,
+            FurtherTaxRate = inv.FurtherTaxRate,
+            FurtherTaxAmount = inv.FurtherTaxAmount,
             DueDate = inv.DueDate,
             AmountPaid = inv.AmountPaid,
             // Collectible = commercial total − WHT; balance due + status settle against
@@ -830,7 +832,9 @@ namespace MyApp.Api.Services.Implementations
 
             var subtotal = invoiceItems.Sum(i => i.LineTotal);
             var gstAmount = Math.Round(subtotal * dto.GSTRate / 100, 2);
-            var grandTotal = subtotal + gstAmount;
+            var furtherTaxRate = FurtherTaxCalculator.Normalize(dto.FurtherTaxRate);
+            var furtherTaxAmount = FurtherTaxCalculator.Resolve(furtherTaxRate, subtotal);
+            var grandTotal = FurtherTaxCalculator.GrandTotal(subtotal, gstAmount, furtherTaxAmount);
 
             // Audit C-14 (2026-05-13) + 2026-07 fix: the stock availability
             // guard now runs INSIDE the create transaction under a per-company
@@ -871,6 +875,8 @@ namespace MyApp.Api.Services.Implementations
                     GSTAmount = gstAmount,
                     GrandTotal = grandTotal,
                     FreightCharges = freightCharges,
+                    FurtherTaxRate = furtherTaxRate,
+                    FurtherTaxAmount = furtherTaxAmount,
                     WithholdingTaxRate = dto.WithholdingTaxRate,
                     WithholdingTaxAmount = WithholdingTaxCalculator.Resolve(dto.WithholdingTaxRate, grandTotal, dto.WithholdingTaxAmount),
                     AmountInWords = NumberToWordsConverter.Convert(grandTotal),
@@ -1171,7 +1177,9 @@ namespace MyApp.Api.Services.Implementations
 
             var subtotal = invoiceItems.Sum(i => i.LineTotal);
             var gstAmount = Math.Round(subtotal * dto.GSTRate / 100, 2);
-            var grandTotal = subtotal + gstAmount;
+            var furtherTaxRate = FurtherTaxCalculator.Normalize(dto.FurtherTaxRate);
+            var furtherTaxAmount = FurtherTaxCalculator.Resolve(furtherTaxRate, subtotal);
+            var grandTotal = FurtherTaxCalculator.GrandTotal(subtotal, gstAmount, furtherTaxAmount);
 
             // Audit C-14 (2026-05-13) + 2026-07: availability guard moved inside
             // the create transaction under the per-company stock lock — see the
@@ -1223,6 +1231,8 @@ namespace MyApp.Api.Services.Implementations
                     GSTAmount = gstAmount,
                     GrandTotal = grandTotal,
                     FreightCharges = freightCharges,
+                    FurtherTaxRate = furtherTaxRate,
+                    FurtherTaxAmount = furtherTaxAmount,
                     WithholdingTaxRate = dto.WithholdingTaxRate,
                     WithholdingTaxAmount = WithholdingTaxCalculator.Resolve(dto.WithholdingTaxRate, grandTotal, dto.WithholdingTaxAmount),
                     AmountInWords = NumberToWordsConverter.Convert(grandTotal),
@@ -1468,6 +1478,9 @@ namespace MyApp.Api.Services.Implementations
 
                 invoice.GSTRate = dto.GSTRate;
                 invoice.FreightCharges = freightCharges;
+                // Null = the caller did not mention it, so the bill keeps its rate; 0 clears it.
+                if (dto.FurtherTaxRate.HasValue)
+                    invoice.FurtherTaxRate = FurtherTaxCalculator.Normalize(dto.FurtherTaxRate);
                 invoice.WithholdingTaxRate = dto.WithholdingTaxRate;
                 invoice.WithholdingTaxAmount = dto.WithholdingTaxAmount;   // reflowed below from rate/amount mode
                 invoice.PaymentTerms = dto.PaymentTerms;
@@ -1608,7 +1621,8 @@ namespace MyApp.Api.Services.Implementations
                 // Recalculate totals
                 invoice.Subtotal = invoice.Items.Sum(ii => ii.LineTotal);
                 invoice.GSTAmount = Math.Round(invoice.Subtotal * invoice.GSTRate / 100, 2);
-                invoice.GrandTotal = invoice.Subtotal + invoice.GSTAmount;
+                invoice.FurtherTaxAmount = FurtherTaxCalculator.Resolve(invoice.FurtherTaxRate, invoice.Subtotal);
+                invoice.GrandTotal = FurtherTaxCalculator.GrandTotal(invoice.Subtotal, invoice.GSTAmount, invoice.FurtherTaxAmount);
                 invoice.WithholdingTaxAmount = WithholdingTaxCalculator.Resolve(invoice.WithholdingTaxRate, invoice.GrandTotal, invoice.WithholdingTaxAmount);
                 if (dto.FreightCharges.HasValue && invoice.AmountPaid > CommercialTotalCalculator.Collectible(invoice.GrandTotal, invoice.WithholdingTaxAmount, invoice.FreightCharges))
                     throw new InvalidOperationException("The commercial bill total cannot be less than receipts already allocated to this bill.");
@@ -2054,7 +2068,8 @@ namespace MyApp.Api.Services.Implementations
                     {
                         invoice.Subtotal = newSubtotal;
                         invoice.GSTAmount = Math.Round(newSubtotal * (invoice.GSTRate / 100m), 2, MidpointRounding.AwayFromZero);
-                        invoice.GrandTotal = newSubtotal + invoice.GSTAmount;
+                        invoice.FurtherTaxAmount = FurtherTaxCalculator.Resolve(invoice.FurtherTaxRate, newSubtotal);
+                        invoice.GrandTotal = FurtherTaxCalculator.GrandTotal(newSubtotal, invoice.GSTAmount, invoice.FurtherTaxAmount);
                         invoice.WithholdingTaxAmount = WithholdingTaxCalculator.Resolve(invoice.WithholdingTaxRate, invoice.GrandTotal, invoice.WithholdingTaxAmount);
                     }
                 }
@@ -2982,18 +2997,20 @@ namespace MyApp.Api.Services.Implementations
             // lines may not sum to its rounded header), which would falsely trip
             // FBR 0036. For a PARTIAL note, recompute from the selected lines.
             var gstRate = original.GSTRate;
-            decimal subtotal, gstAmount, grandTotal;
+            decimal subtotal, gstAmount, furtherTaxAmount, grandTotal;
             if (!partial)
             {
                 subtotal   = original.Subtotal;
                 gstAmount  = original.GSTAmount;
+                furtherTaxAmount = original.FurtherTaxAmount;
                 grandTotal = original.GrandTotal;
             }
             else
             {
                 subtotal   = noteItems.Sum(i => i.LineTotal);
                 gstAmount  = Math.Round(subtotal * gstRate / 100m, 2);
-                grandTotal = subtotal + gstAmount;
+                furtherTaxAmount = FurtherTaxCalculator.Resolve(original.FurtherTaxRate, subtotal);
+                grandTotal = FurtherTaxCalculator.GrandTotal(subtotal, gstAmount, furtherTaxAmount);
             }
 
             // A reference note's value cannot exceed the original invoice
@@ -3058,6 +3075,8 @@ namespace MyApp.Api.Services.Implementations
                     Subtotal      = subtotal,
                     GSTRate       = gstRate,
                     GSTAmount     = gstAmount,
+                    FurtherTaxRate   = original.FurtherTaxRate,
+                    FurtherTaxAmount = furtherTaxAmount,
                     GrandTotal    = grandTotal,
                     FreightCharges = !partial && docType == 10 ? original.FreightCharges : 0m,
                     AmountInWords = NumberToWordsConverter.Convert(grandTotal),
@@ -3197,7 +3216,8 @@ namespace MyApp.Api.Services.Implementations
             var subtotal   = plannedLines.Sum(l => l.LineTotal);
             var gstRate    = original.GSTRate;
             var gstAmount  = Math.Round(subtotal * gstRate / 100m, 2);
-            var grandTotal = subtotal + gstAmount;
+            var furtherTaxAmount = FurtherTaxCalculator.Resolve(original.FurtherTaxRate, subtotal);
+            var grandTotal = FurtherTaxCalculator.GrandTotal(subtotal, gstAmount, furtherTaxAmount);
 
             // Which original challans to clone, matched to delta lines by description.
             var plannedChallans = new List<(DeliveryChallan Src, List<(int? ItemTypeId, string Description, string Unit, decimal Quantity)> Items)>();
@@ -3244,6 +3264,8 @@ namespace MyApp.Api.Services.Implementations
                     GSTRate = gstRate,
                     GSTAmount = gstAmount,
                     GrandTotal = grandTotal,
+                    FurtherTaxRate = original.FurtherTaxRate,
+                    FurtherTaxAmount = furtherTaxAmount,
                     // Inherit the original bill's WHT rate so the delta bill
                     // withholds consistently (recomputed on its own gross). If
                     // the original was fixed-amount mode (rate null), the
@@ -3435,6 +3457,8 @@ namespace MyApp.Api.Services.Implementations
                 // AmountInWords was written under the prior ceil rule) stay in
                 // sync with the rounded total without needing a re-save.
                 AmountInWords = NumberToWordsConverter.Convert(CommercialTotalCalculator.Total(inv.GrandTotal, inv.FreightCharges)),
+                FurtherTaxRate = inv.FurtherTaxRate,
+                FurtherTaxAmount = inv.FurtherTaxAmount,
                 WithholdingTaxRate = inv.WithholdingTaxRate,
                 WithholdingTaxAmount = inv.WithholdingTaxAmount,
                 BalanceDueAfterWht = CommercialTotalCalculator.Collectible(inv.GrandTotal, inv.WithholdingTaxAmount, inv.FreightCharges),
@@ -3537,6 +3561,8 @@ namespace MyApp.Api.Services.Implementations
                 AmountInWords = NumberToWordsConverter.Convert(inv.GrandTotal),
                 // Same source as the Bill print path: the stored rate and
                 // amount, and Collectible() for the net.
+                FurtherTaxRate = inv.FurtherTaxRate,
+                FurtherTaxAmount = inv.FurtherTaxAmount,
                 WithholdingTaxRate = inv.WithholdingTaxRate,
                 WithholdingTaxAmount = inv.WithholdingTaxAmount,
                 BalanceDueAfterWht = WithholdingTaxCalculator.Collectible(

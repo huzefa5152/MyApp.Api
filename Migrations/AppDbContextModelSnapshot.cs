@@ -2373,6 +2373,14 @@ namespace MyApp.Api.Migrations
                         .HasColumnType("decimal(18,2)")
                         .HasDefaultValue(0m);
 
+                    b.Property<decimal>("FurtherTaxAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("FurtherTaxRate")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
                     b.Property<decimal>("GSTAmount")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");

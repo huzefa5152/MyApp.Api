@@ -26,6 +26,8 @@ import { usePermissions } from "../contexts/PermissionsContext";
 import SmartItemAutocomplete from "./SmartItemAutocomplete";
 import SearchableItemTypeSelect from "./SearchableItemTypeSelect";
 import { matchesScenarioSaleType } from "../utils/saleType";
+import { defaultFurtherTaxRate, furtherTaxOn, isUnregisteredBuyer } from "../utils/furtherTax";
+import FurtherTaxField from "./FurtherTaxField";
 import BulkItemTypeBar from "./BulkItemTypeBar";
 import ChallanBillingPicker from "./ChallanBillingPicker";
 import useIsNarrow from "../hooks/useIsNarrow";
@@ -234,6 +236,22 @@ export default function InvoiceForm({
   // every item happens to share the same sale type.
   const [scenarios, setScenarios] = useState([]);
   const [scenarioCode, setScenarioCode] = useState("");
+  // Further tax starts from the buyer and scenario, and is the operator's from
+  // then on: what is typed, 0 included, is charged and filed.
+  const [furtherTaxRate, setFurtherTaxRate] = useState("");
+  const buyerRegistrationType = clients.find(
+    (c) => String(c.id) === String(selectedClientId),
+  )?.registrationType;
+  const unregisteredBuyer = isUnregisteredBuyer(buyerRegistrationType);
+  useEffect(() => {
+    setFurtherTaxRate(
+      defaultFurtherTaxRate({
+        fbrEnabled,
+        scenarioCode,
+        registrationType: buyerRegistrationType,
+      }),
+    );
+  }, [fbrEnabled, scenarioCode, buyerRegistrationType]);
   // Step 1 (FBR scenario) is collapsed by default — most bills use the
   // auto-defaulted SN001 and the operator never needs to switch. Steps 2
   // (Buyer) and 3 (Bill Details inputs row) stay expanded by default
@@ -804,7 +822,8 @@ export default function InvoiceForm({
     return sum + row.quantity * price;
   }, 0);
   const gstAmount = Math.round(((subtotal * gstRate) / 100) * 100) / 100;
-  const grandTotal = subtotal + gstAmount;
+  const furtherTaxAmount = furtherTaxOn(subtotal, furtherTaxRate);
+  const grandTotal = subtotal + gstAmount + furtherTaxAmount;
   const freightResolved = Number(freightCharges || 0);
   const commercialTotal = grandTotal + freightResolved;
 
@@ -964,6 +983,7 @@ export default function InvoiceForm({
         divisionId: divisionId ? parseInt(divisionId) : null,
         clientId: parseInt(selectedClientId),
         gstRate: parseFloat(gstRate),
+        furtherTaxRate: parseFloat(furtherTaxRate) || 0,
         // null = Auto (server allocates the next number in sequence).
         invoiceNumber: billNumberPayload(billNumberMode, billNumber),
         // Withholding tax: rate-mode ships the %, fixed-amount mode ships null
@@ -1954,6 +1974,13 @@ export default function InvoiceForm({
                                   step={0.5}
                                 />
                               </div>
+                              {fbrEnabled && (
+                                <FurtherTaxField
+                                  value={furtherTaxRate}
+                                  onChange={setFurtherTaxRate}
+                                  styles={styles}
+                                />
+                              )}
                               <div style={{ flex: 1, minWidth: 140 }}>
                                 <label style={styles.label}>Withholding Tax</label>
                                 <select
@@ -2468,6 +2495,17 @@ export default function InvoiceForm({
                                 {gstAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                               </span>
                             </div>
+                            {(furtherTaxAmount > 0 || (fbrEnabled && unregisteredBuyer)) && (
+                              <div style={styles.totalRow}>
+                                <span>Further tax ({Number(furtherTaxRate) || 0}%):</span>
+                                <span>
+                                  Rs.{" "}
+                                  {furtherTaxAmount.toLocaleString(undefined, {
+                                    minimumFractionDigits: 2,
+                                  })}
+                                </span>
+                              </div>
+                            )}
                             {billsMode && Number(freightCharges) > 0 && (
                               <div style={styles.totalRow}>
                                 <span>Freight / cartage:</span>

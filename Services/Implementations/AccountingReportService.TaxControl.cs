@@ -68,17 +68,19 @@ namespace MyApp.Api.Services.Implementations
             // figure produces a number that is not the sales-tax position and not the
             // withholding position either, and an operator filing a sales-tax return
             // would read it as the former.
-            decimal output = 0, input = 0, whtPayable = 0, whtReceivable = 0;
+            decimal output = 0, furtherTax = 0, input = 0, whtPayable = 0, whtReceivable = 0;
 
             foreach (var (control, kind) in new[]
             {
                 (ControlType.OutputTax, "Sales tax charged to customers"),
+                (ControlType.FurtherTaxPayable, "Further tax charged to customers"),
                 (ControlType.InputTax, "Sales tax paid to suppliers"),
                 (ControlType.WithholdingPayable, "Income tax withheld from suppliers"),
                 (ControlType.WithholdingReceivable, "Income tax withheld by customers"),
             })
             {
-                var isPayable = control is ControlType.OutputTax or ControlType.WithholdingPayable;
+                var isPayable = control is ControlType.OutputTax
+                    or ControlType.FurtherTaxPayable or ControlType.WithholdingPayable;
                 var accounts = await TaxAccountsAsync(companyId, control);
                 foreach (var a in accounts)
                 {
@@ -100,6 +102,7 @@ namespace MyApp.Api.Services.Implementations
                     switch (control)
                     {
                         case ControlType.OutputTax: output += amount; break;
+                        case ControlType.FurtherTaxPayable: furtherTax += amount; break;
                         case ControlType.InputTax: input += amount; break;
                         case ControlType.WithholdingPayable: whtPayable += amount; break;
                         default: whtReceivable += amount; break;
@@ -128,6 +131,13 @@ namespace MyApp.Api.Services.Implementations
             report.TotalLabels["inputTax"] = "Input Sales Tax";
             report.TotalLabels["netSalesTax"] = output - input >= 0
                 ? "Net Sales Tax Payable" : "Net Sales Tax Refundable";
+
+            // Shown apart from the net: input tax cannot be set against further tax.
+            if (furtherTax != 0m)
+            {
+                report.Totals["furtherTax"] = furtherTax;
+                report.TotalLabels["furtherTax"] = "Further Tax Payable";
+            }
 
             // Withholding only appears when there is any, so a company that does not
             // deal with it is not shown two zeroes it has to interpret.

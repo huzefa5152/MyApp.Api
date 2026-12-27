@@ -1,6 +1,7 @@
 import Handlebars from "handlebars";
 import { materializeStamp } from "./stampSlot.js";
 import { applyPrintLayoutToHtml } from "./printLayout.js";
+import { injectFurtherTaxRow } from "./furtherTaxBlock.js";
 import { stripActiveContent, withPrintCsp } from "./printSafety.js";
 
 // Register custom helpers
@@ -191,6 +192,7 @@ export function upgradeDescriptionTags(htmlTemplate) {
 
 export function mergeTemplate(htmlTemplate, data) {
   htmlTemplate = upgradeDescriptionTags(htmlTemplate);
+  if (Number(data?.furtherTaxAmount) > 0) htmlTemplate = injectFurtherTaxRow(htmlTemplate);
   // Safety net for the {{stamp}} slot. resolveTemplate() normally materializes
   // it upstream (see utils/stampSlot.js), but any path that reaches here with
   // the raw token still in place would have Handlebars resolve it to "" and
@@ -268,6 +270,8 @@ export const MERGE_FIELDS = {
     { field: "{{fmt subtotal}}", label: "Subtotal" },
     { field: "{{gstRate}}", label: "GST Rate %" },
     { field: "{{fmt gstAmount}}", label: "GST Amount" },
+    { field: "{{fmtQty furtherTaxRate}}", label: "Further Tax Rate (%)" },
+    { field: "{{fmt furtherTaxAmount}}", label: "Further Tax Amount (inside the grand total)" },
     { field: "{{fmt grandTotal}}", label: "Grand Total" },
     { field: "{{fmtDec freightCharges}}", label: "Freight / cartage charges" },
     { field: "{{fmtDec totalBeforeFreight}}", label: "Total before freight" },
@@ -302,6 +306,8 @@ export const MERGE_FIELDS = {
     { field: "{{gstRate}}", label: "GST Rate %" },
     { field: "{{fmtDec subtotal}}", label: "Subtotal" },
     { field: "{{fmtDec gstAmount}}", label: "GST Amount" },
+    { field: "{{fmtQty furtherTaxRate}}", label: "Further Tax Rate (%)" },
+    { field: "{{fmtDec furtherTaxAmount}}", label: "Further Tax Amount (inside the grand total)" },
     { field: "{{fmtDec grandTotal}}", label: "Grand Total" },
     { field: "{{amountInWords}}", label: "Amount In Words" },
     { field: "{{#each items}}", label: "Loop: Items Start" },

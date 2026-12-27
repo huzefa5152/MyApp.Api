@@ -546,7 +546,7 @@ namespace MyApp.Api.Services.Implementations
         // cases that affect the printed tax figure:
         //   • 3rd Schedule Goods → tax = retail(MRP) × rate
         //   • everything else    → tax = amount × rate
-        // Further tax (4% unregistered) is a separate FBR field, not part of
+        // Further tax (Invoice.FurtherTaxAmount) is a separate FBR field, not part of
         // the "Tax Amount" column on this report, so it's intentionally out.
         private static decimal ComputeLineTax(string? saleType, decimal amount, decimal? retailPrice, decimal gstRate)
         {

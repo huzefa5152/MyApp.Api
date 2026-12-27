@@ -53,6 +53,13 @@ namespace MyApp.Api.Models
         public decimal? WithholdingTaxRate { get; set; }
         public decimal WithholdingTaxAmount { get; set; }
 
+        // ── Further tax (Sales Tax Act s.3(1A)) ──
+        // Part of the supply's tax, so it is INSIDE GrandTotal and on the FBR filing:
+        //   GrandTotal = Subtotal + GSTAmount + FurtherTaxAmount
+        // Null rate = none. The amount comes only from FurtherTaxCalculator.
+        public decimal? FurtherTaxRate { get; set; }
+        public decimal FurtherTaxAmount { get; set; }
+
         // FBR Digital Invoicing
         public int? DocumentType { get; set; }
         public string? PaymentMode { get; set; }

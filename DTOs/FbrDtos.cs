@@ -192,8 +192,10 @@ namespace MyApp.Api.DTOs
     {
         /// <summary>The exact request JSON that would be POSTed to FBR.</summary>
         public string Json { get; set; } = "";
-        /// <summary>Endpoint URL we would have POSTed to (sandbox vs prod).</summary>
+        /// <summary>The submit endpoint this payload goes to (sandbox vs prod).</summary>
         public string Url { get; set; } = "";
+        /// <summary>Set when the bill is already filed: how this preview relates to that filing.</summary>
+        public string? Note { get; set; }
         /// <summary>Number of items in the FBR payload after grouping.</summary>
         public int ItemCount { get; set; }
         /// <summary>How many bill lines collapsed into the payload (n→1 grouping shows here).</summary>

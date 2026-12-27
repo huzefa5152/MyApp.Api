@@ -1057,7 +1057,7 @@ namespace MyApp.Api.Services.Implementations
                 rows = (await q.Select(i => new
                 {
                     i.Id, i.InvoiceNumber, i.Date, i.DueDate, i.ClientId,
-                    Party = i.Client!.Name, GrandTotal = i.GrandTotal + i.FreightCharges, i.GSTAmount,
+                    Party = i.Client!.Name, GrandTotal = i.GrandTotal + i.FreightCharges, GSTAmount = i.GSTAmount + i.FurtherTaxAmount,
                     i.WithholdingTaxAmount, i.AmountPaid,
                     Division = i.Division != null ? i.Division.Name : null,
                 }).ToListAsync())
@@ -1237,7 +1237,7 @@ namespace MyApp.Api.Services.Implementations
                         Party = it.Invoice.Client!.Name,
                         it.Description, it.ItemTypeName, it.ItemTypeId,
                         it.Quantity, it.UOM, it.UnitPrice, it.LineTotal,
-                        DocSubtotal = it.Invoice.Subtotal, DocTax = it.Invoice.GSTAmount,
+                        DocSubtotal = it.Invoice.Subtotal, DocTax = it.Invoice.GSTAmount + it.Invoice.FurtherTaxAmount,
                         it.Invoice.GrandTotal, it.Invoice.FreightCharges, it.Invoice.AmountPaid, it.Invoice.DueDate,
                         it.Invoice.WithholdingTaxAmount,
                         Division = it.Invoice.Division != null ? it.Invoice.Division.Name : null,
@@ -1383,7 +1383,7 @@ namespace MyApp.Api.Services.Implementations
                 var docTotals = await _context.Invoices.AsNoTracking()
                     .Where(i => docs.Contains(i.Id))
                     .GroupBy(_ => 1)
-                    .Select(g => new { Tax = g.Sum(x => x.GSTAmount), Grand = g.Sum(x => x.GrandTotal + x.FreightCharges) })
+                    .Select(g => new { Tax = g.Sum(x => x.GSTAmount + x.FurtherTaxAmount), Grand = g.Sum(x => x.GrandTotal + x.FreightCharges) })
                     .FirstOrDefaultAsync();
                 report.Totals["tax"] = docTotals?.Tax ?? 0m;
                 report.Totals["total"] = docTotals?.Grand ?? 0m;

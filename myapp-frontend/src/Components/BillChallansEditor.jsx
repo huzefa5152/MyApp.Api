@@ -126,7 +126,8 @@ export default function BillChallansEditor({ invoice, onClose, onSaved }) {
         .reduce((s, i) => s + rounded(Number(i.quantity) * Number(rates[i.id] || 0)), 0),
   );
   const gst = rounded((subtotal * Number(bill.gstRate || 0)) / 100);
-  const grandTotal = rounded(subtotal + gst);
+  const further = rounded((subtotal * Number(bill.furtherTaxRate || 0)) / 100);
+  const grandTotal = rounded(subtotal + gst + further);
   const withholding = Math.max(
     0,
     Math.min(

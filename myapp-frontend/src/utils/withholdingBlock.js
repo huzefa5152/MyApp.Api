@@ -14,25 +14,25 @@ export function hasWithholdingBlock(html) {
 /** Document types where the operator can add a printed withholding block. */
 export const WITHHOLDING_TEMPLATE_TYPES = ["PurchaseBill", "CreditNote", "DebitNote"];
 
-const TR_RE = /<tr\b[^>]*>[\s\S]*?<\/tr>/gi;
+export const TR_RE = /<tr\b[^>]*>[\s\S]*?<\/tr>/gi;
 // The grand total is `grandTotal`, or `grandTotalRounded` on designs that
 // print whole rupees (the further-tax tax-invoice starters).
-const GRAND_RE = /\{\{\s*(fmt|fmtDec|fmtPrice)\s+grandTotal(?:Rounded)?\s*\}\}/;
+export const GRAND_RE = /\{\{\s*(fmt|fmtDec|fmtPrice)\s+grandTotal(?:Rounded)?\s*\}\}/;
 
-function tdsOf(tr) {
+export function tdsOf(tr) {
   return tr.match(/<td\b[^>]*>[\s\S]*?<\/td>/gi) || [];
 }
-function openTag(el) {
+export function openTag(el) {
   return el.match(/^<[a-z]+\b[^>]*>/i)[0];
 }
-function innerOf(td) {
+export function innerOf(td) {
   return td.replace(/^<td\b[^>]*>/i, "").replace(/<\/td>$/i, "");
 }
-function colspanOf(td) {
+export function colspanOf(td) {
   const m = openTag(td).match(/colspan\s*=\s*"?(\d+)"?/i);
   return m ? Number(m[1]) : 1;
 }
-function withColspan(open, n) {
+export function withColspan(open, n) {
   const stripped = open.replace(/\s+colspan\s*=\s*"?\d+"?/i, "");
   return n > 1 ? stripped.replace(/^<td/i, `<td colspan="${n}"`) : stripped;
 }

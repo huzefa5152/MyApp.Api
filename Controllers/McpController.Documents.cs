@@ -90,6 +90,7 @@ namespace MyApp.Api.Controllers
             {
                 companyId = DCompanyId, clientId = new { type = "integer", minimum = 1 }, date = new { type = "string", format = "date", description = "Defaults to today (Pakistan time); never in the future." },
                 gstRate = new { type = "string", description = "Percent, up to 2 decimals. Default 18." },
+                furtherTaxRate = new { type = "string", description = "Further tax percent, up to 2 decimals; 0 means none. Added to the total and filed with FBR exactly as given. When omitted: 4 for an unregistered client of a company that files with FBR, otherwise none. Tell the user which applies." },
                 freightCharges = new { type = "string", description = "Optional non-negative PKR transport / cartage / freight charge, up to 2 decimals. Added only to the commercial bill; sales tax remains unchanged." },
                 paymentTerms = new { type = "string", maxLength = 200 }, paymentMode = new { type = "string", @enum = PaymentModes },
                 poNumber = new { type = "string", maxLength = 100 }, poDate = new { type = "string", format = "date" }, notes = new { type = "string", maxLength = 2000 },
@@ -333,7 +334,11 @@ namespace MyApp.Api.Controllers
             var unrounded = lines.Sum(l => l.Quantity * l.UnitPrice);
             var gstAmount = Math.Round(unrounded * gst / 100m, 2);
             var subtotal = RoundAway(unrounded);
-            var grand = RoundAway(unrounded + gstAmount);
+            var furtherTaxRate = Has(args, "furtherTaxRate")
+                ? FurtherTaxCalculator.Normalize(Dec(args.GetProperty("furtherTaxRate"), "furtherTaxRate", 0m, 100m, 2))
+                : FurtherTaxCalculator.DefaultRate(client.RegistrationType, company.FbrEnabled);
+            var furtherTaxAmount = FurtherTaxCalculator.Resolve(furtherTaxRate, unrounded);
+            var grand = RoundAway(unrounded + gstAmount + furtherTaxAmount);
             var commercial = CommercialTotalCalculator.Total(grand, freight);
 
             var payload = new
@@ -343,11 +348,11 @@ namespace MyApp.Api.Controllers
                 poNumber = OptText(args, "poNumber", 100), poDate = OptDate(args, "poDate")?.ToString("yyyy-MM-dd"), notes = OptText(args, "notes", 2000),
                 challanIds, standalone = !fromChallans,
                 items = lines.Select(l => new { l.DeliveryItemId, l.Description, l.Quantity, l.Unit, l.UnitPrice, l.ItemTypeId, lineTotal = RoundAway(l.Quantity * l.UnitPrice) }),
-                subtotal, gstAmount, grandTotal = grand, freightCharges = freight, commercialTotal = commercial, currency = "PKR",
+                subtotal, gstAmount, furtherTaxRate = furtherTaxRate ?? 0m, furtherTaxAmount, grandTotal = grand, freightCharges = freight, commercialTotal = commercial, currency = "PKR",
                 note = "The bill number is assigned when it is saved. The ERP finalises the exact figures and reports them back. It is not submitted to FBR.",
             };
             var what = fromChallans ? $"Bill challan(s) {string.Join(", ", challanIds!)}" : "Create a standalone bill";
-            var summary = $"{what} for \"{client.Name}\" in company {companyId}: {lines.Count} line(s), GST {gst}%, freight {freight:0.00}, commercial total about {commercial:0.00} PKR";
+            var summary = $"{what} for \"{client.Name}\" in company {companyId}: {lines.Count} line(s), GST {gst}%, further tax {furtherTaxRate ?? 0m:0.##}%, freight {freight:0.00}, commercial total about {commercial:0.00} PKR";
             return await StorePlanAsync(agent, fromChallans ? "bill.create" : "bill.standalone", companyId, payload, summary, key);
         }
 
@@ -407,6 +412,7 @@ namespace MyApp.Api.Controllers
             {
                 CompanyId = companyId, ClientId = p.GetProperty("clientId").GetInt32(), Date = h.Date, GSTRate = p.GetProperty("gstRate").GetDecimal(),
                 PaymentTerms = h.Terms, PaymentMode = h.Mode, PoNumber = h.Po, PoDate = h.PoDate, Notes = h.Notes,
+                FurtherTaxRate = p.TryGetProperty("furtherTaxRate", out var further) ? further.GetDecimal() : null,
                 FreightCharges = p.TryGetProperty("freightCharges", out var freight) ? CommercialTotalCalculator.Validate(freight.GetDecimal()) : 0m,
                 ChallanIds = p.GetProperty("challanIds").EnumerateArray().Select(e => e.GetInt32()).ToList(),
                 Items = p.GetProperty("items").EnumerateArray().Select(i => new CreateInvoiceItemDto
@@ -425,6 +431,7 @@ namespace MyApp.Api.Controllers
             {
                 CompanyId = companyId, ClientId = p.GetProperty("clientId").GetInt32(), Date = h.Date, GSTRate = p.GetProperty("gstRate").GetDecimal(),
                 PaymentTerms = h.Terms, PaymentMode = h.Mode, PoNumber = h.Po, PoDate = h.PoDate, Notes = h.Notes,
+                FurtherTaxRate = p.TryGetProperty("furtherTaxRate", out var further) ? further.GetDecimal() : null,
                 FreightCharges = p.TryGetProperty("freightCharges", out var freight) ? CommercialTotalCalculator.Validate(freight.GetDecimal()) : 0m,
                 Items = p.GetProperty("items").EnumerateArray().Select(i => new CreateStandaloneInvoiceItemDto
                 {

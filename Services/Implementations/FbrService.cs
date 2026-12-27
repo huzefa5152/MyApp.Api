@@ -685,16 +685,35 @@ namespace MyApp.Api.Services.Implementations
             => await PostInvoiceAsync(invoiceId, isSubmit: false, scenarioId, dryRun: false);
 
         /// <summary>
-        /// Build the exact JSON we would POST to FBR's validate endpoint —
-        /// without actually sending. Lets operators sanity-check the
-        /// grouped items / values before clicking the real button.
-        /// Returns the same structure as a normal validate, but populates
-        /// `Preview` with the JSON and skips both the HTTP call and any
-        /// FBR-status mutations on the bill. Pre-validate still runs so
-        /// missing fields are caught before the build even starts.
+        /// Build the exact JSON Submit would POST to FBR, without sending it: the
+        /// same catalog refresh, grouping and tax arithmetic, so what the operator
+        /// reads here is what FBR gets. Nothing is saved, and the pre-flight is
+        /// skipped, so an incomplete bill can be looked at too.
         /// </summary>
         public async Task<FbrSubmissionResult> PreviewInvoicePayloadAsync(int invoiceId, string? scenarioId = null)
             => await PostInvoiceAsync(invoiceId, isSubmit: false, scenarioId, dryRun: true);
+
+        /// <summary>A line the preview may refresh from the catalog without the
+        /// change being saved: an untracked copy.</summary>
+        private InvoiceItem CopyLine(InvoiceItem line)
+        {
+            var copy = (InvoiceItem)_db.Entry(line).CurrentValues.ToObject();
+            copy.Adjustment = line.Adjustment;
+            copy.ItemType = line.ItemType;
+            return copy;
+        }
+
+        // A filed bill's preview is rebuilt from today's records, not read back from
+        // FBR, and the reader has to know that. Null while it is still to be sent:
+        // then the payload simply is what will go.
+        private static string? PreviewNote(Invoice invoice, bool filedUnderOldRule, decimal filedFurtherTax)
+        {
+            if (!string.Equals(invoice.FbrStatus, "Submitted", StringComparison.OrdinalIgnoreCase)) return null;
+            const string filed = "This bill is already filed. This is rebuilt from the bill as it is now; FBR Monitor keeps the request that was sent.";
+            return filedUnderOldRule && filedFurtherTax != invoice.FurtherTaxAmount
+                ? $"{filed} It was filed when further tax was added at 4% for unregistered buyers, so FBR was sent {filedFurtherTax:N2} while the bill shows {invoice.FurtherTaxAmount:N2}."
+                : filed;
+        }
 
         private async Task<FbrSubmissionResult> PostInvoiceAsync(int invoiceId, bool isSubmit, string? scenarioId, bool dryRun)
         {
@@ -781,11 +800,13 @@ namespace MyApp.Api.Services.Implementations
             //     (HSCode / UOM / FbrUOMId / SaleType) plus the display
             //     ItemTypeName. Quantity / unit price / SRO references
             //     stay as the operator entered them.
-            //   • Skipped for dry-run preview — preview is read-only.
-            if (!dryRun
-                && !string.Equals(invoice.FbrStatus, "Submitted", StringComparison.OrdinalIgnoreCase))
+            //   • The preview applies it too, on copies that are never saved. It used
+            //     to skip it, and so could show an HS code or sale type that Submit
+            //     then replaced (2026-12-27).
+            var lines = dryRun ? invoice.Items.Select(CopyLine).ToList() : invoice.Items.ToList();
+            if (!string.Equals(invoice.FbrStatus, "Submitted", StringComparison.OrdinalIgnoreCase))
             {
-                var typeIds = invoice.Items
+                var typeIds = lines
                     .Where(ii => ii.ItemTypeId.HasValue)
                     .Select(ii => ii.ItemTypeId!.Value)
                     .Distinct()
@@ -797,7 +818,7 @@ namespace MyApp.Api.Services.Implementations
                         .ToDictionaryAsync(t => t.Id);
 
                     bool anyChanged = false;
-                    foreach (var line in invoice.Items)
+                    foreach (var line in lines)
                     {
                         if (!line.ItemTypeId.HasValue) continue;
                         if (!liveTypes.TryGetValue(line.ItemTypeId.Value, out var t)) continue;
@@ -817,7 +838,7 @@ namespace MyApp.Api.Services.Implementations
                         if (line.ItemTypeName != t.Name)          { line.ItemTypeName = t.Name;    anyChanged = true; }
                     }
 
-                    if (anyChanged)
+                    if (anyChanged && !dryRun)
                         await _db.SaveChangesAsync();
                 }
             }
@@ -916,7 +937,7 @@ namespace MyApp.Api.Services.Implementations
             // projected into an "effective" copy — NULL overlay fields
             // fall back to the underlying InvoiceItem. The printed bill
             // is NEVER touched; only this in-memory view is.
-            var effectiveItems = invoice.Items.Select(ApplyAdjustmentOverlay).ToList();
+            var effectiveItems = lines.Select(ApplyAdjustmentOverlay).ToList();
 
             // ── Item-Type grouping (mirrors the Tax Invoice print) ───────────
             //
@@ -969,16 +990,20 @@ namespace MyApp.Api.Services.Implementations
                 : effectiveItems.ToList();
 
             // Resolve UOM descriptions + compute FBR-compliant tax numbers per
-            // (grouped) item. ComputeFbrTaxes encodes the three rules that
-            // differ from plain "line × rate":
-            //   1) 3rd Schedule Goods: tax is BACKED OUT of tax-inclusive MRP
-            //      salesTax = retailPrice × rate / (1 + rate)
-            //   2) Unregistered-buyer standard-rate: add 4% further tax
-            //   3) End-consumer retail (SN026/027/028): NO further tax even if unregistered
-            foreach (var item in fbrItems)
+            // (grouped) item. The further tax is the BILL's own, 0 included, spread
+            // over the items to the paisa. Never derive a rate here: a default
+            // belongs where the bill is made, not where it is filed. Only a filing
+            // made under the old forced 4% is described by it (preview only).
+            var filedUnderOldRule = string.Equals(invoice.FbrStatus, "Submitted", StringComparison.OrdinalIgnoreCase)
+                && invoice.FbrSubmittedAt < FurtherTaxCalculator.DocumentRateFiledFrom;
+            var furtherTaxes = filedUnderOldRule
+                ? fbrItems.Select(i => FormerForcedFurtherTax(i, buyerRegType, fbrRequest.ScenarioId)).ToArray()
+                : FurtherTaxCalculator.Allocate(invoice.FurtherTaxAmount, fbrItems.Select(i => i.LineTotal).ToList());
+            for (var itemIndex = 0; itemIndex < fbrItems.Count; itemIndex++)
             {
-                var (salesTax, furtherTax, retailPrice) =
-                    ComputeFbrTaxes(item, invoice.GSTRate, buyerRegType, fbrRequest.ScenarioId);
+                var item = fbrItems[itemIndex];
+                var furtherTax = furtherTaxes[itemIndex];
+                var (salesTax, retailPrice) = ComputeFbrTaxes(item, invoice.GSTRate);
                 var uomDesc = await ResolveUomDesc(company, item.FbrUOMId, item.UOM, item.HSCode);
                 // Normalise the sale-type string to the §9 canonical form.
                 // Older seed rows + manually-entered bills sometimes carry
@@ -1053,7 +1078,8 @@ namespace MyApp.Api.Services.Implementations
                     Preview = new FbrPayloadPreview
                     {
                         Json = json,
-                        Url = url,
+                        Url = GetSubmitUrl(company),
+                        Note = PreviewNote(invoice, filedUnderOldRule, furtherTaxes.Sum()),
                         ItemCount = fbrRequest.Items.Count,
                         OriginalLineCount = invoice.Items.Count,
                     }
@@ -1360,65 +1386,27 @@ namespace MyApp.Api.Services.Implementations
         //  FBR tax computation — the math FBR validates against
         // ═══════════════════════════════════════════════════════════
         //
-        // Encodes three rules that differ from the naïve "line × rate":
-        //
-        //  (1) 3rd Schedule Goods (SN008, SN027)
-        //      salesTax = retailPrice × rate / (1 + rate)
-        //      (FBR treats the MRP as tax-INCLUSIVE; tax is backed out.
-        //       Without this, FBR error 0102 "Calculated tax not matched in 3rd schedule".)
-        //
-        //  (2) Standard-rate + Unregistered buyer (SN002)
-        //      furtherTax = lineTotal × 4%
-        //      (Section 236G of Income Tax Ordinance. Skipping this triggers
-        //       FBR error 0102.)
-        //
-        //  (3) End-consumer retail (SN026, SN027, SN028)
-        //      furtherTax = 0 even though buyer is Unregistered
-        //      (FBR exempts end-consumer retail from further tax — that's the
-        //       whole point of the SN026/27/28 scenario family.)
-        //
-        // Returns (salesTax, furtherTax, fixedNotifiedValueOrRetailPrice) — every
-        // caller needs all three to fill the FBR payload.
-        private static (decimal salesTax, decimal furtherTax, decimal retailPrice)
-            ComputeFbrTaxes(InvoiceItem item, decimal gstRate, string buyerRegType, string? scenarioId)
+        // 3rd Schedule Goods (SN008, SN027) are taxed forward on the retail price:
+        // salesTax = MRP × rate. PRAL's sandbox rejects the backed-out formula with
+        // error [0102] even though some earlier docs described it that way. Every
+        // other line is lineTotal × rate. Further tax is not worked out here: it is
+        // the bill's own (FurtherTaxCalculator).
+        private static (decimal salesTax, decimal retailPrice) ComputeFbrTaxes(InvoiceItem item, decimal gstRate)
         {
-            var rate = gstRate / 100m;
             var retail = item.FixedNotifiedValueOrRetailPrice ?? 0m;
-            decimal salesTax;
-            decimal furtherTax = 0m;
-
             var isThirdSchedule = string.Equals(
                 item.SaleType, "3rd Schedule Goods", StringComparison.OrdinalIgnoreCase);
-            var isStandardRate = string.Equals(
-                item.SaleType, "Goods at Standard Rate (default)", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(
-                    item.SaleType, "Goods at standard rate (default)", StringComparison.OrdinalIgnoreCase);
-
-            // (1) 3rd Schedule: tax = MRP × rate (forward). PRAL's sandbox
-            // rejects the backed-out formula with error [0102] even though
-            // some earlier docs described it the other way — the forward
-            // calculation is what SN008 / SN027 actually pass with.
-            if (isThirdSchedule && retail > 0m)
-            {
-                salesTax = Math.Round(retail * rate, 2, MidpointRounding.AwayFromZero);
-            }
-            else
-            {
-                salesTax = Math.Round(item.LineTotal * rate, 2, MidpointRounding.AwayFromZero);
-            }
-
-            // (2) Unregistered + standard-rate ⇒ 4% further tax
-            // (3) …except SN026/027/028 end-consumer retail (exempt)
-            var isEndConsumerRetail =
-                scenarioId is "SN026" or "SN027" or "SN028";
-
-            if (buyerRegType == "Unregistered" && isStandardRate && !isEndConsumerRetail)
-            {
-                furtherTax = Math.Round(item.LineTotal * 0.04m, 2, MidpointRounding.AwayFromZero);
-            }
-
-            return (salesTax, furtherTax, retail);
+            var taxBase = isThirdSchedule && retail > 0m ? retail : item.LineTotal;
+            return (Math.Round(taxBase * (gstRate / 100m), 2, MidpointRounding.AwayFromZero), retail);
         }
+
+        /// <summary>What a bill filed before <see cref="FurtherTaxCalculator.DocumentRateFiledFrom"/>
+        /// was sent, whatever the bill said. For describing those filings only.</summary>
+        private static decimal FormerForcedFurtherTax(InvoiceItem item, string buyerRegType, string? scenarioId)
+            => buyerRegType == "Unregistered"
+               && string.Equals(item.SaleType, "Goods at Standard Rate (default)", StringComparison.OrdinalIgnoreCase)
+               && scenarioId is not ("SN026" or "SN027" or "SN028")
+                ? Math.Round(item.LineTotal * 0.04m, 2, MidpointRounding.AwayFromZero) : 0m;
 
         private async Task AuditFbr(string level, string action, int invoiceId,
             string url, string? requestBody, string? responseBody, int httpStatus, string message,

@@ -493,7 +493,10 @@ namespace MyApp.Api.Services.Tax
 
             var subtotal = lineTotal;
             var gstAmount = Math.Round(subtotal * sc.DefaultRate / 100m, 2);
-            var grandTotal = subtotal + gstAmount;
+            // SN002 is the unregistered-buyer scenario; the bill carries the 4% it files.
+            decimal? furtherTaxRate = sc.Code == "SN002" ? 4m : null;
+            var furtherTaxAmount = FurtherTaxCalculator.Resolve(furtherTaxRate, subtotal);
+            var grandTotal = FurtherTaxCalculator.GrandTotal(subtotal, gstAmount, furtherTaxAmount);
 
             var invoice = new Invoice
             {
@@ -504,6 +507,8 @@ namespace MyApp.Api.Services.Tax
                 Subtotal = subtotal,
                 GSTRate = sc.DefaultRate,
                 GSTAmount = gstAmount,
+                FurtherTaxRate = furtherTaxRate,
+                FurtherTaxAmount = furtherTaxAmount,
                 GrandTotal = grandTotal,
                 AmountInWords = NumberToWordsConverter.Convert(grandTotal),
                 PaymentTerms = $"[{sc.Code}] {sc.Description}",

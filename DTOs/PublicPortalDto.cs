@@ -96,6 +96,7 @@ namespace MyApp.Api.DTOs
         public decimal Subtotal { get; set; }
         public decimal GSTRate { get; set; }
         public decimal GSTAmount { get; set; }
+        public decimal FurtherTaxAmount { get; set; }
         public decimal GrandTotal { get; set; }
         public decimal FreightCharges { get; set; }
         public decimal WithholdingTaxAmount { get; set; }

@@ -241,7 +241,8 @@ namespace MyApp.Api.Services.Implementations
                 9 => $"Debit Note #{invoice.InvoiceNumber}",
                 _ => $"Invoice #{invoice.InvoiceNumber}",
             };
-            var net = invoice.GrandTotal - invoice.GSTAmount;
+            // Further tax is inside GrandTotal and is a liability, not revenue.
+            var net = invoice.GrandTotal - invoice.GSTAmount - invoice.FurtherTaxAmount;
             // Withholding tax (income-tax) splits the AR line: the customer
             // settles the commercial total including freight, less WHT; the withheld
             // slice is a receivable reclaimable from FBR (Manager parity). WHT is
@@ -290,6 +291,12 @@ namespace MyApp.Api.Services.Implementations
             if (outputTax != null)
                 AddLine(lines, outputTax.Id, debit: isCreditNote ? invoice.GSTAmount : 0m,
                     credit: isCreditNote ? 0m : invoice.GSTAmount, invoice.DivisionId, label);
+            if (invoice.FurtherTaxAmount != 0m)
+            {
+                var furtherTax = await ResolveAsync(invoice.CompanyId, accounts, ControlType.FurtherTaxPayable, "further tax payable");
+                AddLine(lines, furtherTax.Id, debit: isCreditNote ? invoice.FurtherTaxAmount : 0m,
+                    credit: isCreditNote ? 0m : invoice.FurtherTaxAmount, invoice.DivisionId, label);
+            }
             if (wht != 0m)
             {
                 var whtReceivable = await ResolveAsync(invoice.CompanyId, accounts, ControlType.WithholdingReceivable, "withholding tax receivable");

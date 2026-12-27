@@ -70,6 +70,7 @@ import { useCompany } from "../contexts/CompanyContext";
 import { usePermissions } from "../contexts/PermissionsContext";
 import { getTemplate, hasExcelTemplate, exportExcel } from "../api/printTemplateApi";
 import { mergeTemplate } from "../utils/templateEngine";
+import { furtherTaxFiled, furtherTaxFiledForAll } from "../utils/furtherTaxFiled";
 import { writeAndPrint } from "../utils/printDocument";
 import { defaultBillTemplate, defaultTaxInvoiceTemplate } from "../utils/defaultTemplates";
 import {
@@ -631,8 +632,7 @@ export default function InvoicePage({ mode = "invoices" }) {
     }
     const ok = await confirm({
       title: `Submit Bill #${inv.invoiceNumber} to FBR?`,
-      message:
-        "Once submitted, the bill is locked from edits and assigned an IRN. This action cannot be undone.",
+      message: `${furtherTaxFiled(inv)} Once submitted, the bill is locked from edits and assigned an IRN. This action cannot be undone.`,
       variant: "warning",
       confirmText: "Submit to FBR",
     });
@@ -970,7 +970,7 @@ export default function InvoicePage({ mode = "invoices" }) {
     }
     const ok = await confirm({
       title: `Submit ${toSubmit.length} bill${toSubmit.length !== 1 ? "s" : ""} to FBR?`,
-      message: `${toSubmit.length} locally-validated bill${toSubmit.length !== 1 ? "s" : ""}${filterNote} will be sent to FBR. Once submitted, each bill is locked from edits and assigned an IRN. This cannot be undone.`,
+      message: `${toSubmit.length} locally-validated bill${toSubmit.length !== 1 ? "s" : ""}${filterNote} will be sent to FBR. ${furtherTaxFiledForAll(toSubmit)} Once submitted, each bill is locked from edits and assigned an IRN. This cannot be undone.`,
       variant: "warning",
       confirmText: "Submit all",
     });

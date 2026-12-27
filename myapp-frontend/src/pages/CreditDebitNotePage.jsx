@@ -9,6 +9,7 @@ import RichText from "../Components/RichText";
 import { useCompany } from "../contexts/CompanyContext";
 import { usePermissions } from "../contexts/PermissionsContext";
 import { notify } from "../utils/notify";
+import { furtherTaxOn } from "../utils/furtherTax";
 
 const colors = {
   blue: "#0d47a1",
@@ -184,7 +185,8 @@ export default function CreditDebitNotePage() {
   const subtotal = chosen.reduce((s, l) => s + Number(l.noteQty) * Number(l.noteRate), 0);
   const gstRate = selected?.gstRate ?? 0;
   const gstAmount = Math.round(subtotal * gstRate) / 100;
-  const grandTotal = subtotal + gstAmount;
+  const furtherTaxAmount = furtherTaxOn(subtotal, selected?.furtherTaxRate);
+  const grandTotal = subtotal + gstAmount + furtherTaxAmount;
 
   const overQty = lines.some((l) => l.include && Number(l.noteQty) > Number(l.invoicedQty));
   const overRate = lines.some((l) => l.include && Number(l.noteRate) > Number(l.invoicedRate));
@@ -745,6 +747,12 @@ export default function CreditDebitNotePage() {
                 GST ({gstRate}%): Rs{" "}
                 {gstAmount.toLocaleString(undefined, { maximumFractionDigits: 2 })}
               </div>
+              {furtherTaxAmount > 0 && (
+                <div style={{ color: colors.textSecondary }}>
+                  Further tax ({selected.furtherTaxRate}%): Rs{" "}
+                  {furtherTaxAmount.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                </div>
+              )}
               <div>
                 Grand total:{" "}
                 <strong>

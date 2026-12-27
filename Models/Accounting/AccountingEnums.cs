@@ -52,5 +52,9 @@ namespace MyApp.Api.Models.Accounting
         BadDebtWriteOff = 17,
         /// <summary>Payment-side write-back of an amount no longer owed to a supplier (P&amp;L income).</summary>
         WriteBackIncome = 18,
+        /// <summary>Further tax (s.3(1A)) charged to unregistered buyers and owed to
+        /// FBR. Its own account: mixed into OutputTax, a sales-tax return could not
+        /// be tied to the ledger.</summary>
+        FurtherTaxPayable = 19,
     }
 }

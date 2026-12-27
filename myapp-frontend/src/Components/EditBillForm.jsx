@@ -40,6 +40,8 @@ import RichText from "./RichText";
 import DocumentNotesEditor from "./DocumentNotesEditor";
 import SearchableItemTypeSelect from "./SearchableItemTypeSelect";
 import { matchesScenarioSaleType } from "../utils/saleType";
+import { defaultFurtherTaxRate, furtherTaxOn, isUnregisteredBuyer } from "../utils/furtherTax";
+import FurtherTaxField from "./FurtherTaxField";
 import BulkItemTypeBar from "./BulkItemTypeBar";
 import ItemTypeForm from "./ItemTypeForm";
 import AttachmentManager from "./AttachmentManager";
@@ -196,6 +198,7 @@ export default function EditBillForm({
   // Withholding tax (income tax that sits ON TOP of GST — never changes
   // subtotal / GST / grand total). "none" | "rate" (a %) | "amount" (fixed PKR).
   // Prefilled from the loaded bill below.
+  const [furtherTaxRate, setFurtherTaxRate] = useState("");
   const [whtMode, setWhtMode] = useState("none");
   const [whtRate, setWhtRate] = useState("");
   const [whtAmount, setWhtAmount] = useState("");
@@ -313,6 +316,7 @@ export default function EditBillForm({
             ? (data.printGroupBillByItemType ?? false)
             : (data.printGroupTaxInvoiceByItemType ?? false),
         );
+        setFurtherTaxRate(data.furtherTaxRate ? String(data.furtherTaxRate) : "");
         // Withholding tax — prefill from the loaded bill: a stored rate → rate
         // mode; else a non-zero stored amount → fixed-amount mode; else off.
         if (data.withholdingTaxRate != null) {
@@ -966,7 +970,21 @@ export default function EditBillForm({
 
   const subtotal = items.reduce((s, i) => s + (parseFloat(i.lineTotal) || 0), 0);
   const gstAmount = Math.round(((subtotal * (parseFloat(gstRate) || 0)) / 100) * 100) / 100;
-  const grandTotal = subtotal + gstAmount;
+  const registrationTypeOf = (id) =>
+    clients.find((c) => String(c.id) === String(id))?.registrationType;
+  const unregisteredBuyer = isUnregisteredBuyer(registrationTypeOf(clientId));
+  // Only the operator changing the buyer or the scenario resets the rate; the
+  // bill's own stored rate is never replaced by a default on opening it.
+  const resetFurtherTax = (scenario, client) =>
+    setFurtherTaxRate(
+      defaultFurtherTaxRate({
+        fbrEnabled,
+        scenarioCode: scenario,
+        registrationType: registrationTypeOf(client),
+      }),
+    );
+  const furtherTaxAmount = furtherTaxOn(subtotal, furtherTaxRate);
+  const grandTotal = subtotal + gstAmount + furtherTaxAmount;
 
   // Withholding tax — rate-mode = % of the gross (subtotal + GST), rounded to
   // 2dp exactly like the backend (Math.round(x*100)/100). Fixed-amount mode =
@@ -1367,6 +1385,7 @@ export default function EditBillForm({
         await updateInvoice(invoiceId, {
           date: billDate || null,
           gstRate: parseFloat(gstRate),
+          furtherTaxRate: parseFloat(furtherTaxRate) || 0,
           // Withholding tax: rate-mode ships the %, fixed-amount mode ships null
           // rate + the typed amount. Backend recomputes/clamps the amount.
           withholdingTaxRate: whtMode === "rate" ? parseFloat(whtRate) || 0 : null,
@@ -1545,6 +1564,12 @@ export default function EditBillForm({
                     <span>GST ({gstRate}%):</span>
                     <strong>Rs. {gstAmount.toLocaleString()}</strong>
                   </div>
+                  {(furtherTaxAmount > 0 || (fbrEnabled && unregisteredBuyer)) && (
+                    <div style={styles.totalsRow}>
+                      <span>Further tax ({Number(furtherTaxRate) || 0}%):</span>
+                      <strong>Rs. {furtherTaxAmount.toLocaleString()}</strong>
+                    </div>
+                  )}
                   <div style={styles.totalsRow}>
                     <span style={{ fontWeight: 700 }}>Grand Total:</span>
                     <strong style={{ fontSize: "1.1rem", color: colors.blue }}>
@@ -1709,7 +1734,10 @@ export default function EditBillForm({
                       <select
                         style={{ ...styles.input, ...(lockItemType ? styles.readOnlyInput : {}) }}
                         value={scenarioCode}
-                        onChange={(e) => setScenarioCode(e.target.value)}
+                        onChange={(e) => {
+                          setScenarioCode(e.target.value);
+                          resetFurtherTax(e.target.value, clientId);
+                        }}
                         disabled={lockItemType}
                       >
                         <option value="">— auto-detect from items —</option>
@@ -1791,7 +1819,10 @@ export default function EditBillForm({
                       ]}
                       labelKey="label"
                       value={clientId}
-                      onChange={(id) => setClientId(String(id))}
+                      onChange={(id) => {
+                        setClientId(String(id));
+                        resetFurtherTax(scenarioCode, id);
+                      }}
                       allowClear={false}
                       disabled={lockClient}
                     />
@@ -1843,6 +1874,14 @@ export default function EditBillForm({
                       readOnly={lockNonItemType}
                     />
                   </div>
+                  {(fbrEnabled || Number(furtherTaxRate) > 0) && (
+                    <FurtherTaxField
+                      value={furtherTaxRate}
+                      onChange={setFurtherTaxRate}
+                      styles={styles}
+                      readOnly={lockNonItemType}
+                    />
+                  )}
                   <div style={{ flex: 1, minWidth: 140 }}>
                     <label style={styles.label}>Withholding Tax</label>
                     <select
@@ -2403,6 +2442,12 @@ export default function EditBillForm({
                     <span>GST ({gstRate}%):</span>
                     <strong>Rs. {gstAmount.toLocaleString()}</strong>
                   </div>
+                  {(furtherTaxAmount > 0 || (fbrEnabled && unregisteredBuyer)) && (
+                    <div style={styles.totalsRow}>
+                      <span>Further tax ({Number(furtherTaxRate) || 0}%):</span>
+                      <strong>Rs. {furtherTaxAmount.toLocaleString()}</strong>
+                    </div>
+                  )}
                   {billsMode && Number(freightCharges) > 0 && (
                     <div style={styles.totalsRow}>
                       <span>Freight / cartage:</span>

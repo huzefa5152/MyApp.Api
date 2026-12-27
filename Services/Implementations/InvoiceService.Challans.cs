@@ -92,7 +92,8 @@ public partial class InvoiceService
     {
         invoice.Subtotal = invoice.Items.Sum(i => i.LineTotal);
         invoice.GSTAmount = Math.Round(invoice.Subtotal * invoice.GSTRate / 100, 2);
-        invoice.GrandTotal = invoice.Subtotal + invoice.GSTAmount;
+        invoice.FurtherTaxAmount = FurtherTaxCalculator.Resolve(invoice.FurtherTaxRate, invoice.Subtotal);
+        invoice.GrandTotal = FurtherTaxCalculator.GrandTotal(invoice.Subtotal, invoice.GSTAmount, invoice.FurtherTaxAmount);
         invoice.WithholdingTaxAmount = WithholdingTaxCalculator.Resolve(
             invoice.WithholdingTaxRate, invoice.GrandTotal, invoice.WithholdingTaxAmount);
         if (invoice.AmountPaid > CommercialTotalCalculator.Collectible(

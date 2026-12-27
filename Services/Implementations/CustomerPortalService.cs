@@ -485,6 +485,7 @@ namespace MyApp.Api.Services.Implementations
                 Subtotal = inv.Subtotal,
                 GSTRate = inv.GSTRate,
                 GSTAmount = inv.GSTAmount,
+                FurtherTaxAmount = inv.FurtherTaxAmount,
                 FreightCharges = inv.FreightCharges,
                 GrandTotal = CommercialTotalCalculator.Total(inv.GrandTotal, inv.FreightCharges),
                 WithholdingTaxAmount = inv.WithholdingTaxAmount,

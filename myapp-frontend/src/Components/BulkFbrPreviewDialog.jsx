@@ -72,6 +72,7 @@ export default function BulkFbrPreviewDialog({ invoices, onClose }) {
               data: parsed,
               itemCount: data.preview?.itemCount ?? 0,
               originalLineCount: data.preview?.originalLineCount ?? 0,
+              note: data.preview?.note ?? "",
             },
           }));
         })
@@ -287,6 +288,7 @@ function BillRow({ invoice, expanded, payload, onToggle, fmtMoney, fmtNum, fmtQt
               payload={payload.data}
               itemCount={payload.itemCount}
               originalLineCount={payload.originalLineCount}
+              note={payload.note}
               fmtNum={fmtNum}
               fmtQty={fmtQty}
             />
@@ -299,7 +301,7 @@ function BillRow({ invoice, expanded, payload, onToggle, fmtMoney, fmtNum, fmtQt
 
 // Pure presentation of one bill's parsed payload. Same shape as
 // FbrPreviewDialog's body, trimmed for inline display.
-function PayloadPanel({ payload, itemCount, originalLineCount, fmtNum, fmtQty }) {
+function PayloadPanel({ payload, itemCount, originalLineCount, note, fmtNum, fmtQty }) {
   const totals = useMemo(() => {
     if (!payload?.items?.length) return { qty: 0, value: 0, tax: 0, further: 0, total: 0 };
     return payload.items.reduce(
@@ -333,6 +335,7 @@ function PayloadPanel({ payload, itemCount, originalLineCount, fmtNum, fmtQty })
 
   return (
     <>
+      {note && <div style={s.filedNote}>{note}</div>}
       <div className="responsive-grid-3col" style={{ marginTop: 4 }}>
         <div>
           <div style={s.partyLabel}>Seller</div>
@@ -541,6 +544,16 @@ const s = {
     background: "#fafbfd",
   },
   notice: { padding: "0.75rem", textAlign: "center", color: "#5f6d7e", fontSize: "0.85rem" },
+  filedNote: {
+    margin: "0.5rem 0",
+    padding: "0.6rem 0.8rem",
+    borderLeft: "4px solid #0d47a1",
+    borderRadius: 6,
+    background: "#eef5ff",
+    color: "#0d47a1",
+    fontSize: "0.84rem",
+    lineHeight: 1.45,
+  },
   errorBox: {
     display: "flex",
     gap: "0.5rem",

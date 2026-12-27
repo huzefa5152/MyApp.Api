@@ -28,6 +28,7 @@ export default function FbrPreviewDialog({ invoiceId, onClose }) {
   const [origLineCount, setOrigLineCount] = useState(0);
   const [itemCount, setItemCount] = useState(0);
   const [url, setUrl] = useState("");
+  const [note, setNote] = useState("");
   const [showRawJson, setShowRawJson] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -50,6 +51,7 @@ export default function FbrPreviewDialog({ invoiceId, onClose }) {
         setOrigLineCount(data.preview?.originalLineCount ?? 0);
         setItemCount(data.preview?.itemCount ?? 0);
         setUrl(data.preview?.url ?? "");
+        setNote(data.preview?.note ?? "");
       } catch (e) {
         if (cancelled) return;
         setError(e.response?.data?.errorMessage || e.message || "Failed to load preview");
@@ -162,6 +164,8 @@ export default function FbrPreviewDialog({ invoiceId, onClose }) {
                   </div>
                 </div>
               </div>
+
+              {note && <div style={s.filedNote}>{note}</div>}
 
               {/* Header / parties block — `responsive-grid-3col`
                   collapses 3 → 2 → 1 columns on narrow viewports
@@ -347,6 +351,16 @@ const s = {
     color: "#842029",
     padding: "0.85rem 1rem",
     borderRadius: 8,
+  },
+  filedNote: {
+    margin: "0.75rem 0",
+    padding: "0.65rem 0.85rem",
+    borderLeft: "4px solid #0d47a1",
+    borderRadius: 6,
+    background: "#eef5ff",
+    color: "#0d47a1",
+    fontSize: "0.86rem",
+    lineHeight: 1.45,
   },
   summaryBanner: {
     display: "flex",

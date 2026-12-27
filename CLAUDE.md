@@ -426,6 +426,25 @@ Max defaults: 100 normal, 200 audit. Caller-supplied `pageSize=999999` is silent
 ### 10. FBR integration specifics
 
 - POST to FBR (`/submit`, `/validate`) is **never retried** by the Polly resilience handler — see `Program.cs: Retry.ShouldHandle` skipping `HttpMethod.Post`. Retrying a POST after a timeout can issue a duplicate IRN.
+- **Further tax is what the operator entered, 0 included** (maintainer, 2026-12-27).
+  `Helpers/FurtherTaxCalculator` is the one rule: it is INSIDE the total
+  (`GrandTotal = Subtotal + GSTAmount + FurtherTaxAmount`), charged on the net
+  subtotal, and `FbrService` files `Invoice.FurtherTaxAmount` spread over the
+  items (`Allocate`). Never derive a rate on the filing path: this line forced 4%
+  there for unregistered buyers and no bill showed it. The 4% starting value is
+  `DefaultRate` (mirrored by `utils/furtherTax.js`); 0% for an unregistered buyer
+  is the operator's choice, never an anomaly to flag. A sale posted by subtraction
+  must subtract it too, or the tax lands in Sales; it posts to
+  `ControlType.FurtherTaxPayable`. On update, null keeps the rate and 0 clears it.
+  Bills filed before `DocumentRateFiledFrom` are described with the 4% really
+  sent, in the preview only.
+- **The print adds a missing further tax line itself** (`utils/furtherTaxBlock.js`,
+  called by `mergeTemplate`), so saved templates add up without being rewritten.
+  A template that prints `furtherTaxAmount` is left alone.
+- **The preview is the submission** (2026-12-27). `PostInvoiceAsync(dryRun)` runs
+  the same catalog refresh as Validate and Submit, on copies of the lines
+  (`CopyLine`) that are never saved. A new step that changes the payload must not
+  sit behind `!dryRun`.
 - Reference-data endpoints (`/provinces`, `/hscodes`, …): gated by `fbr.reference.read`. Never bleed one tenant's token to fetch catalogs for another tenant.
 - **An EMPTY sale type is not an error; it is the company default** (2026-09-10).
   `Helpers/FbrSaleTypeDefaults.cs` resolves it (company `FbrDefaultSaleType`,
@@ -519,6 +538,8 @@ Max defaults: 100 normal, 200 audit. Caller-supplied `pageSize=999999` is silent
 | Bulk invoice download / consolidated print, through BOTH callers | `python scripts/test_invoice_bulk.py` | `39 passed, 0 failed` |
 | Permission-section mapping (static) | `python scripts/verify_permission_sections.py` | `All permission modules are mapped` |
 | Default print templates in sync with the frontend (static) | `node scripts/sync_default_print_templates.mjs --check` | `default print templates are in sync` |
+| Further tax: create, edit, challan bill, notes, print data, ledger, tax summary, preview = submission, old filings, agent bills, FBR-off company | `python scripts/test_further_tax.py --base <url> --db <local db>` | `62/62 further tax checks passed` |
+| Further tax line printed on every Bill / Tax Invoice / note design, once, and never without the tax (offline; takes a JSON of saved templates too) | `node scripts/test_print_further_tax_row.mjs` | `372 passed, 0 failed` |
 | Withholding lines + stamp slot on every starter/default (offline) | `node scripts/test_print_templates_wht.mjs` | `693 passed, 0 failed` |
 | PO parser corpus (offline) | `cd scripts/po_parser_harness && dotnet run -c Release` | `ALL REGRESSION CORPORA PASSED` |
 | PO parser vs prod PDFs (read-only) | `python scripts/po_parser_prod_regression.py` (see guide) | `REGRESSIONS 0` |

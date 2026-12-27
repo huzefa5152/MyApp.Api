@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { MdClose, MdPostAdd, MdInfoOutline, MdArrowBack } from "react-icons/md";
 import { getInvoiceById, supplementInvoice, createNote } from "../api/invoiceApi";
 import { notify } from "../utils/notify";
+import { furtherTaxOn } from "../utils/furtherTax";
 
 // Unified post-sale correction wizard. A corrected bill can't be edited in
 // place — every fix is a linked document. Eligibility is broader than a plain
@@ -144,7 +145,8 @@ export default function CorrectionWizard({ invoice, onClose, onCreated }) {
   }, [lines, mode]);
 
   const gstAmount = +((computed.subtotal * gstRate) / 100).toFixed(2);
-  const grand = +(computed.subtotal + gstAmount).toFixed(2);
+  const furtherTaxAmount = furtherTaxOn(computed.subtotal, invoice?.furtherTaxRate);
+  const grand = +(computed.subtotal + gstAmount + furtherTaxAmount).toFixed(2);
   const setField = (idx, field, val) =>
     setLines((p) => p.map((l, i) => (i === idx ? { ...l, [field]: val } : l)));
 
@@ -380,6 +382,11 @@ export default function CorrectionWizard({ invoice, onClose, onCreated }) {
                 <span>
                   GST {gstRate}% <b>{gstAmount.toLocaleString()}</b>
                 </span>
+                {furtherTaxAmount > 0 && (
+                  <span>
+                    Further tax {invoice.furtherTaxRate}% <b>{furtherTaxAmount.toLocaleString()}</b>
+                  </span>
+                )}
                 <span style={{ fontSize: 16 }}>
                   {mode === "credit" ? "Refund" : "Total"} <b>Rs {grand.toLocaleString()}</b>
                 </span>

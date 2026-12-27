@@ -428,7 +428,7 @@ namespace MyApp.Api.Controllers
         {
             id = r.Id, companyId = r.CompanyId, clientId = r.ClientId, clientName = r.ClientName,
             invoiceNumber = r.InvoiceNumber, date = r.Date.ToString("yyyy-MM-dd"),
-            subtotal = r.Subtotal, gstAmount = r.GSTAmount, grandTotal = r.GrandTotal,
+            subtotal = r.Subtotal, gstAmount = r.GSTAmount, furtherTaxRate = r.FurtherTaxRate, furtherTaxAmount = r.FurtherTaxAmount, grandTotal = r.GrandTotal,
             freightCharges = r.FreightCharges, commercialTotal = r.CommercialTotal,
             withholdingTaxRate = r.WithholdingTaxRate, withholdingTaxAmount = r.WithholdingTaxAmount, collectible = r.CommercialTotal - r.WithholdingTaxAmount,
             amountPaid = payment ? (decimal?)r.AmountPaid : null, balanceDue = payment ? (decimal?)r.BalanceDue : null,

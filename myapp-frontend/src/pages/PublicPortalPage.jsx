@@ -867,6 +867,9 @@ function DetailModal({ detail, loading, busy, canPrint, onClose, onPdf, onPrint 
               <div style={s.totalsCard}>
                 <Row label="Subtotal" value={money(detail.subtotal)} />
                 <Row label={`Sales tax (${detail.gstRate}%)`} value={money(detail.gstAmount)} />
+                {detail.furtherTaxAmount > 0 && (
+                  <Row label="Further tax" value={money(detail.furtherTaxAmount)} />
+                )}
                 {Number(detail.freightCharges) > 0 && (
                   <Row label="Freight / cartage" value={money(detail.freightCharges)} />
                 )}

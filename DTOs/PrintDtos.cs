@@ -62,6 +62,9 @@ namespace MyApp.Api.DTOs
         public string AmountInWords { get; set; } = "";
         // Withholding tax (income-tax) — 0 when none. Templates render the WHT
         // line + net payable only when WithholdingTaxAmount > 0.
+        /// <summary>Further tax, already inside GrandTotal. 0 when none.</summary>
+        public decimal? FurtherTaxRate { get; set; }
+        public decimal FurtherTaxAmount { get; set; }
         public decimal? WithholdingTaxRate { get; set; }
         public decimal WithholdingTaxAmount { get; set; }
         public decimal BalanceDueAfterWht { get; set; }
@@ -147,6 +150,9 @@ namespace MyApp.Api.DTOs
         // The rate is a DECIMAL percentage (0.1, 0.5, 2, 2.5), so a template
         // must format it with a helper that keeps decimals -- {{fmtQty}} -- and
         // not {{fmt}}, which rounds 0.1% to 0%.
+        /// <summary>Further tax, already inside GrandTotal. 0 when none.</summary>
+        public decimal? FurtherTaxRate { get; set; }
+        public decimal FurtherTaxAmount { get; set; }
         public decimal? WithholdingTaxRate { get; set; }
         public decimal WithholdingTaxAmount { get; set; }
         /// <summary>GrandTotal - WithholdingTaxAmount: what the buyer actually

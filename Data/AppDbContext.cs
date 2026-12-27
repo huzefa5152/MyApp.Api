@@ -686,6 +686,8 @@ namespace MyApp.Api.Data
             modelBuilder.Entity<Invoice>().Property(i => i.WithholdingTaxRate).HasPrecision(5, 2);
             modelBuilder.Entity<Invoice>().Property(i => i.FreightCharges).HasPrecision(18, 2).HasDefaultValue(0m);
             modelBuilder.Entity<Invoice>().Property(i => i.WithholdingTaxAmount).HasPrecision(18, 2);
+            modelBuilder.Entity<Invoice>().Property(i => i.FurtherTaxRate).HasPrecision(5, 2);
+            modelBuilder.Entity<Invoice>().Property(i => i.FurtherTaxAmount).HasPrecision(18, 2);
             modelBuilder.Entity<InvoiceItem>().Property(ii => ii.UnitPrice).HasPrecision(28, 12);
             modelBuilder.Entity<InvoiceItem>().Property(ii => ii.FixedNotifiedValueOrRetailPrice).HasPrecision(28, 12);
             modelBuilder.Entity<InvoiceItem>().Property(ii => ii.LineTotal).HasPrecision(18, 2);

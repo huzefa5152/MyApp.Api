@@ -439,6 +439,8 @@ namespace MyApp.Api.Services.Implementations
                 PoNumber = ctx.Details ? bill.PoNumber : null,
                 PoDate = ctx.Details ? bill.PoDate : null,
                 FreightCharges = ctx.Details ? bill.FreightCharges : 0m,
+                // Part of the sale's tax, like GSTRate, so it is carried either way.
+                FurtherTaxRate = bill.FurtherTaxRate,
                 WithholdingTaxRate = ctx.Details ? bill.WithholdingTaxRate : null,
                 WithholdingTaxAmount = ctx.Details ? bill.WithholdingTaxAmount : 0,
                 PrintGroupBillByItemType = bill.PrintGroupBillByItemType,

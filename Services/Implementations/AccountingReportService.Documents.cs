@@ -188,7 +188,7 @@ namespace MyApp.Api.Services.Implementations
                 var rows = (await q.Select(i => new
                 {
                     i.Id, i.InvoiceNumber, i.Date, i.DueDate, i.DocumentType, i.ClientId,
-                    Party = i.Client!.Name, i.Subtotal, i.GSTAmount, i.WithholdingTaxAmount,
+                    Party = i.Client!.Name, i.Subtotal, GSTAmount = i.GSTAmount + i.FurtherTaxAmount, i.WithholdingTaxAmount,
                     i.GrandTotal, i.AmountPaid, i.PoNumber,
                     Division = i.Division != null ? i.Division.Name : null,
                 }).ToListAsync())

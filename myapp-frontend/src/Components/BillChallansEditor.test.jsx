@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Customize line: no further tax, so totals are subtotal + 18% GST (Trader adds 2% further tax).
+// Totals are subtotal + 18% GST + the bill's own further tax (2% here), as the server saves them.
 import React from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -47,7 +47,7 @@ it("distinguishes duplicate numbers and sends new rates with source versions", a
   fireEvent.click(screen.getByRole("button", { name: "Add challan 12 record 2" }));
   expect(screen.getByRole("button", { name: "Save challans" }).disabled).toBe(true);
   fireEvent.change(screen.getByLabelText("Unit rate for Item 20"), { target: { value: "3940" } });
-  expect(screen.getByText("New bill total: Rs 9,534.40")).toBeTruthy();
+  expect(screen.getByText("New bill total: Rs 9,696.00")).toBeTruthy();
   updateBillChallans.mockResolvedValue({ data: bill });
   fireEvent.click(screen.getByRole("button", { name: "Save challans" }));
   await waitFor(() => expect(onSaved).toHaveBeenCalled());
@@ -120,7 +120,7 @@ it("previews the fresh snapshot when the parent bill is stale", async () => {
     data: { ...snapshot, bill: { ...bill, items: [{ ...bill.items[0], lineTotal: 1000 }] } },
   });
   await open();
-  expect(screen.getByText("New bill total: Rs 1,180.00")).toBeTruthy();
+  expect(screen.getByText("New bill total: Rs 1,200.00")).toBeTruthy();
 });
 
 it("lets an empty historical link be removed while keeping standalone items", async () => {

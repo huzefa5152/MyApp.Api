@@ -906,6 +906,8 @@ using (var scope = app.Services.CreateScope())
     await MyApp.Api.Data.DivisionMergeFieldSeeder.SeedAsync(db);
     await MyApp.Api.Data.WithholdingTaxMergeFieldSeeder.SeedAsync(db);
     await MyApp.Api.Data.FreightMergeFieldSeeder.SeedAsync(db);
+    await MyApp.Api.Data.FurtherTaxMergeFieldSeeder.SeedAsync(db);
+    await MyApp.Api.Data.FurtherTaxAccountSeeder.SeedAsync(db);
     await MyApp.Api.Data.DocumentNotesMergeFieldSeeder.SeedAsync(db);
 
     // Demo-environment data seeder. Runs ONLY when ASPNETCORE_ENVIRONMENT

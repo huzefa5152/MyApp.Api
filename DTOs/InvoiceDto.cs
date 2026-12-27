@@ -29,6 +29,9 @@
         // but never GrandTotal/GSTAmount or the FBR payload.
         public decimal? WithholdingTaxRate { get; set; }
         public decimal WithholdingTaxAmount { get; set; }
+        /// <summary>Further tax rate % (null = none) and its amount, already inside GrandTotal.</summary>
+        public decimal? FurtherTaxRate { get; set; }
+        public decimal FurtherTaxAmount { get; set; }
 
         // ── Payments / Receipts (design §11.5) ──
         // DueDate is operator-set; AmountPaid is synced by the receipt flow;
@@ -234,6 +237,9 @@
         public decimal? WithholdingTaxRate { get; set; }
         /// <summary>WHT amount (PKR) — used directly in fixed-amount mode; recomputed from rate on gross in rate mode.</summary>
         public decimal WithholdingTaxAmount { get; set; }
+        /// <summary>Further tax (s.3(1A)) rate as a percentage; null = none.
+        /// The amount is derived from the subtotal, never taken from the caller.</summary>
+        public decimal? FurtherTaxRate { get; set; }
         public List<CreateInvoiceItemDto> Items { get; set; } = new();
         public Dictionary<int, DateTime> PoDateUpdates { get; set; } = new();
         /// <summary>
@@ -593,8 +599,7 @@
         public decimal? WithholdingTaxRate { get; set; }
         public decimal WithholdingTaxAmount { get; set; }
         /// <summary>Further tax (s.3(1A)) rate as a percentage. null leaves the
-        /// stored rate alone; 0 clears it -- the same absent-vs-none distinction
-        /// AdvanceTaxSection makes, so an API client editing only the items
+        /// stored rate alone; 0 clears it, so an API client editing only the items
         /// cannot silently drop the charge.</summary>
         public decimal? FurtherTaxRate { get; set; }
 

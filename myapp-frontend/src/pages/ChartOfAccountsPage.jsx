@@ -36,6 +36,7 @@ const CONTROL_TYPES = [
   "Capital",
   "RetainedEarnings",
   "OutputTax",
+  "FurtherTaxPayable",
   "InputTax",
   "WithholdingReceivable",
   "WithholdingPayable",
