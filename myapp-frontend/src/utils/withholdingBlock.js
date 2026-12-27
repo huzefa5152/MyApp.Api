@@ -48,7 +48,8 @@ function countIf(fragment) {
 function closingIfAfter(html, from, depth) {
   const tag = /\{\{(#if\b|\/if\}\})/g;
   tag.lastIndex = from;
-  let d = depth, m;
+  let d = depth,
+    m;
   while ((m = tag.exec(html))) {
     if (m[1].startsWith("#if")) d++;
     else if (--d < depth) return m.index + m[0].length;
@@ -86,7 +87,10 @@ export function injectWithholdingBlock(html) {
   // Whatever sits before the figure in the value cell ("Rs ", "Rs", "PKR ") is
   // the template's currency prefix -- keep it.
   const valueInner = innerOf(valueTd);
-  const prefix = valueInner.slice(0, valueInner.search(GRAND_RE)).replace(/<[^>]+>/g, "").trimEnd();
+  const prefix = valueInner
+    .slice(0, valueInner.search(GRAND_RE))
+    .replace(/<[^>]+>/g, "")
+    .trimEnd();
   const money = (expr) => `${prefix}${prefix ? " " : ""}{{${helper} ${expr}}}`.replace(/^\s+/, "");
   const rateSuffix = "{{#if withholdingTaxRate}} ({{fmtQty withholdingTaxRate}}%){{/if}}";
 

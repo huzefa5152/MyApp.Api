@@ -40,10 +40,10 @@ const GOODS_REASONS = new Set(["Return of goods", "Cancellation of supply"]);
 
 // Effective (FBR-facing) line values — mirror the server's overlay-first logic
 // so the quantities the operator sees match what was filed.
-const effQty  = (it) => it.adjustment?.adjustedQuantity  ?? it.quantity;
+const effQty = (it) => it.adjustment?.adjustedQuantity ?? it.quantity;
 const effPrice = (it) => it.adjustment?.adjustedUnitPrice ?? it.unitPrice;
 const effDesc = (it) => it.adjustment?.adjustedDescription ?? it.description;
-const effHs   = (it) => it.adjustment?.adjustedHSCode ?? it.hsCode;
+const effHs = (it) => it.adjustment?.adjustedHSCode ?? it.hsCode;
 
 export default function CreditDebitNotePage() {
   const navigate = useNavigate();
@@ -72,9 +72,9 @@ export default function CreditDebitNotePage() {
   // normally raised against settled invoices; switch to All to widen.
   const [divisions, setDivisions] = useState([]);
   const [divisionFilter, setDivisionFilter] = useState("all"); // all | company | <divisionId>
-  const [paymentFilter, setPaymentFilter] = useState("Paid");  // Paid | All | Unpaid | PartiallyPaid | Overdue
-  const [selected, setSelected] = useState(null);   // the chosen original invoice
-  const [lines, setLines] = useState([]);           // [{ id, include, noteQty, noteRate, ... }]
+  const [paymentFilter, setPaymentFilter] = useState("Paid"); // Paid | All | Unpaid | PartiallyPaid | Overdue
+  const [selected, setSelected] = useState(null); // the chosen original invoice
+  const [lines, setLines] = useState([]); // [{ id, include, noteQty, noteRate, ... }]
   const [reason, setReason] = useState(isCredit ? "Return of goods" : "");
   const [remarks, setRemarks] = useState("");
   const [affectsStock, setAffectsStock] = useState(isCredit); // derived default, operator-overridable
@@ -89,17 +89,19 @@ export default function CreditDebitNotePage() {
     setSelected(inv);
     setNumberMode("auto");
     setCustomNumber("");
-    setLines((inv.items || []).map((it) => ({
-      id: it.id,
-      description: effDesc(it),
-      hsCode: effHs(it),
-      uom: it.uom,
-      invoicedQty: effQty(it),
-      invoicedRate: effPrice(it),
-      include: true,
-      noteQty: effQty(it),
-      noteRate: effPrice(it),   // debit notes may lower this to the delta
-    })));
+    setLines(
+      (inv.items || []).map((it) => ({
+        id: it.id,
+        description: effDesc(it),
+        hsCode: effHs(it),
+        uom: it.uom,
+        invoicedQty: effQty(it),
+        invoicedRate: effPrice(it),
+        include: true,
+        noteQty: effQty(it),
+        noteRate: effPrice(it), // debit notes may lower this to the delta
+      })),
+    );
   }, []);
 
   const fetchInvoices = useCallback(async () => {
@@ -107,7 +109,7 @@ export default function CreditDebitNotePage() {
     setLoading(true);
     try {
       getDivisionsByCompany(selectedCompany.id)
-        .then(r => setDivisions(r.data || []))
+        .then((r) => setDivisions(r.data || []))
         .catch(() => setDivisions([]));
       const { data } = await getInvoicesByCompany(selectedCompany.id);
       // Eligible = sale invoices (not notes, not cancelled) that don't already
@@ -116,7 +118,9 @@ export default function CreditDebitNotePage() {
       // PAID when FBR is off.
       const eligible = (data || []).filter((i) => {
         if (i.documentType === 9 || i.documentType === 10 || i.isCancelled) return false;
-        const notAlreadyNoted = isCredit ? !i.reversedByCreditNoteNumber : !i.adjustedByDebitNoteNumber;
+        const notAlreadyNoted = isCredit
+          ? !i.reversedByCreditNoteNumber
+          : !i.adjustedByDebitNoteNumber;
         if (!notAlreadyNoted) return false;
         return fbrOn ? i.fbrStatus === "Submitted" : i.paymentStatus === "Paid";
       });
@@ -124,9 +128,13 @@ export default function CreditDebitNotePage() {
       if (preselectId) {
         const pre = eligible.find((i) => i.id === preselectId);
         if (pre) pickInvoice(pre);
-        else notify(fbrOn
-          ? "That invoice is not eligible (not submitted, or it already has a note of this type)."
-          : "That invoice is not eligible (not fully paid, or it already has a note of this type).", "error");
+        else
+          notify(
+            fbrOn
+              ? "That invoice is not eligible (not submitted, or it already has a note of this type)."
+              : "That invoice is not eligible (not fully paid, or it already has a note of this type).",
+            "error",
+          );
       }
     } catch {
       notify("Failed to load invoices.", "error");
@@ -135,7 +143,9 @@ export default function CreditDebitNotePage() {
     }
   }, [selectedCompany?.id, isCredit, preselectId, pickInvoice, fbrOn]);
 
-  useEffect(() => { fetchInvoices(); }, [fetchInvoices]);
+  useEffect(() => {
+    fetchInvoices();
+  }, [fetchInvoices]);
 
   // Reason drives the stock default until the operator overrides the toggle.
   useEffect(() => {
@@ -146,18 +156,26 @@ export default function CreditDebitNotePage() {
     const q = search.trim().toLowerCase();
     let list = invoices;
     if (divisionFilter === "company") list = list.filter((i) => !i.divisionId);
-    else if (divisionFilter !== "all") list = list.filter((i) => String(i.divisionId) === String(divisionFilter));
-    if (paymentFilter !== "All") list = list.filter((i) => (i.paymentStatus || "Unpaid") === paymentFilter);
+    else if (divisionFilter !== "all")
+      list = list.filter((i) => String(i.divisionId) === String(divisionFilter));
+    if (paymentFilter !== "All")
+      list = list.filter((i) => (i.paymentStatus || "Unpaid") === paymentFilter);
     if (q) {
-      list = list.filter((i) =>
-        String(i.invoiceNumber).includes(q) ||
-        (i.clientName || "").toLowerCase().includes(q) ||
-        (i.fbrIRN || "").toLowerCase().includes(q));
+      list = list.filter(
+        (i) =>
+          String(i.invoiceNumber).includes(q) ||
+          (i.clientName || "").toLowerCase().includes(q) ||
+          (i.fbrIRN || "").toLowerCase().includes(q),
+      );
     }
     return list.slice(0, 50);
   }, [invoices, search, divisionFilter, paymentFilter]);
 
-  const clearSelection = () => { setSelected(null); setLines([]); setRemarks(""); };
+  const clearSelection = () => {
+    setSelected(null);
+    setLines([]);
+    setRemarks("");
+  };
 
   const updateLine = (id, patch) =>
     setLines((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)));
@@ -172,7 +190,15 @@ export default function CreditDebitNotePage() {
   const overRate = lines.some((l) => l.include && Number(l.noteRate) > Number(l.invoicedRate));
   const needsRemarks = reason === "Others" && !remarks.trim();
   const canSubmit =
-    numberValid && canCreate && selected && chosen.length > 0 && reason && !needsRemarks && !overQty && !overRate && !submitting;
+    numberValid &&
+    canCreate &&
+    selected &&
+    chosen.length > 0 &&
+    reason &&
+    !needsRemarks &&
+    !overQty &&
+    !overRate &&
+    !submitting;
 
   const handleSubmit = async () => {
     if (!canSubmit) return;
@@ -181,30 +207,43 @@ export default function CreditDebitNotePage() {
       // Full reversal (credit note, every line untouched) → empty lines so
       // the server mirrors the original's totals exactly; otherwise the
       // explicit selection.
-      const fullReversal = isCredit &&
+      const fullReversal =
+        isCredit &&
         chosen.length === lines.length &&
-        lines.every((l) => Number(l.noteQty) === Number(l.invoicedQty) && Number(l.noteRate) === Number(l.invoicedRate));
+        lines.every(
+          (l) =>
+            Number(l.noteQty) === Number(l.invoicedQty) &&
+            Number(l.noteRate) === Number(l.invoicedRate),
+        );
       const payload = {
         customNumber: billNumberPayload(numberMode, customNumber),
         originalInvoiceId: selected.id,
         documentType: docType,
         reason,
-        remarks: reason === "Others" ? remarks.trim() : (remarks.trim() || null),
+        remarks: reason === "Others" ? remarks.trim() : remarks.trim() || null,
         affectsStock,
-        lines: fullReversal ? [] : chosen.map((l) => ({
-          invoiceItemId: l.id,
-          quantity: Number(l.noteQty),
-          // Debit notes may carry a per-unit DELTA (undercharge); credit
-          // notes always refund at the original rate — the server pins it.
-          ...(isCredit ? {} : { unitPrice: Number(l.noteRate) }),
-        })),
+        lines: fullReversal
+          ? []
+          : chosen.map((l) => ({
+              invoiceItemId: l.id,
+              quantity: Number(l.noteQty),
+              // Debit notes may carry a per-unit DELTA (undercharge); credit
+              // notes always refund at the original rate — the server pins it.
+              ...(isCredit ? {} : { unitPrice: Number(l.noteRate) }),
+            })),
       };
       const { data: note } = await createNote(payload);
       // Upload attachments staged before the note had an id — must finish
       // BEFORE navigate() unmounts this page.
-      try { await attachmentRef.current?.flush(note.id); }
-      catch { /* attachments are best-effort — the note is already created */ }
-      notify(`${label} #${note.invoiceNumber} created against bill #${selected.invoiceNumber}.${fbrOn ? " Validate then submit it to FBR." : ""}`, "success");
+      try {
+        await attachmentRef.current?.flush(note.id);
+      } catch {
+        /* attachments are best-effort — the note is already created */
+      }
+      notify(
+        `${label} #${note.invoiceNumber} created against bill #${selected.invoiceNumber}.${fbrOn ? " Validate then submit it to FBR." : ""}`,
+        "success",
+      );
       navigate(isCredit ? "/credit-notes" : "/debit-notes");
     } catch (err) {
       notify(err.response?.data?.error || "Failed to create note.", "error");
@@ -214,7 +253,9 @@ export default function CreditDebitNotePage() {
   };
 
   if (!canCreate) {
-    return <div style={{ padding: 24 }}>You don't have permission to create Credit/Debit Notes.</div>;
+    return (
+      <div style={{ padding: 24 }}>You don't have permission to create Credit/Debit Notes.</div>
+    );
   }
   if (!selectedCompany?.id) {
     return <div style={{ padding: 24 }}>Select a company to create a {label}.</div>;
@@ -222,7 +263,15 @@ export default function CreditDebitNotePage() {
 
   return (
     <div style={{ maxWidth: 1100, margin: "0 auto" }}>
-      <h2 style={{ display: "flex", alignItems: "center", gap: 8, color: colors.textPrimary, margin: "0 0 4px" }}>
+      <h2
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          color: colors.textPrimary,
+          margin: "0 0 4px",
+        }}
+      >
         <MdUndo style={{ color: isCredit ? colors.purple : colors.teal }} /> New {label}
       </h2>
       <p style={{ color: colors.textSecondary, marginTop: 0 }}>
@@ -234,17 +283,35 @@ export default function CreditDebitNotePage() {
 
       {!selected ? (
         <>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(220px, 100%), 1fr))", gap: 10, margin: "12px 0 0" }}>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(220px, 100%), 1fr))",
+              gap: 10,
+              margin: "12px 0 0",
+            }}
+          >
             <label style={{ fontSize: "0.82rem", color: colors.textSecondary }}>
               Division
               <select
                 value={divisionFilter}
                 onChange={(e) => setDivisionFilter(e.target.value)}
-                style={{ width: "100%", padding: 8, borderRadius: 8, border: `1px solid ${colors.border}`, marginTop: 4, background: "#fff" }}
+                style={{
+                  width: "100%",
+                  padding: 8,
+                  borderRadius: 8,
+                  border: `1px solid ${colors.border}`,
+                  marginTop: 4,
+                  background: "#fff",
+                }}
               >
                 <option value="all">All divisions</option>
                 <option value="company">Company level (no division)</option>
-                {divisions.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                {divisions.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
               </select>
             </label>
             <label style={{ fontSize: "0.82rem", color: colors.textSecondary }}>
@@ -252,7 +319,14 @@ export default function CreditDebitNotePage() {
               <select
                 value={paymentFilter}
                 onChange={(e) => setPaymentFilter(e.target.value)}
-                style={{ width: "100%", padding: 8, borderRadius: 8, border: `1px solid ${colors.border}`, marginTop: 4, background: "#fff" }}
+                style={{
+                  width: "100%",
+                  padding: 8,
+                  borderRadius: 8,
+                  border: `1px solid ${colors.border}`,
+                  marginTop: 4,
+                  background: "#fff",
+                }}
               >
                 <option value="Paid">Paid only</option>
                 <option value="All">All statuses</option>
@@ -263,47 +337,122 @@ export default function CreditDebitNotePage() {
             </label>
           </div>
           <div style={{ position: "relative", margin: "12px 0" }}>
-            <MdSearch style={{ position: "absolute", left: 10, top: 12, color: colors.textSecondary }} />
+            <MdSearch
+              style={{ position: "absolute", left: 10, top: 12, color: colors.textSecondary }}
+            />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={fbrOn ? "Search submitted invoices by #, client, or IRN…" : "Search paid invoices by #, client, or PO…"}
-              style={{ width: "100%", padding: "10px 10px 10px 34px", borderRadius: 8, border: `1px solid ${colors.border}`, background: colors.inputBg, boxSizing: "border-box" }}
+              placeholder={
+                fbrOn
+                  ? "Search submitted invoices by #, client, or IRN…"
+                  : "Search paid invoices by #, client, or PO…"
+              }
+              style={{
+                width: "100%",
+                padding: "10px 10px 10px 34px",
+                borderRadius: 8,
+                border: `1px solid ${colors.border}`,
+                background: colors.inputBg,
+                boxSizing: "border-box",
+              }}
             />
           </div>
           {loading ? (
             <p style={{ color: colors.textSecondary }}>Loading…</p>
           ) : filtered.length === 0 ? (
-            <p style={{ color: colors.textSecondary }}>No eligible {fbrOn ? "FBR-submitted" : "paid"} invoices{paymentFilter !== "All" ? ` with status "${paymentFilter}"` : ""}{divisionFilter !== "all" ? " in the selected division" : ""}. Adjust the filters above to widen the list.</p>
+            <p style={{ color: colors.textSecondary }}>
+              No eligible {fbrOn ? "FBR-submitted" : "paid"} invoices
+              {paymentFilter !== "All" ? ` with status "${paymentFilter}"` : ""}
+              {divisionFilter !== "all" ? " in the selected division" : ""}. Adjust the filters
+              above to widen the list.
+            </p>
           ) : (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(280px, 100%), 1fr))", gap: 10 }}>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(min(280px, 100%), 1fr))",
+                gap: 10,
+              }}
+            >
               {filtered.map((inv) => (
                 <button
                   key={inv.id}
                   onClick={() => pickInvoice(inv)}
-                  style={{ textAlign: "left", padding: 12, borderRadius: 10, border: `1px solid ${colors.border}`, background: "#fff", cursor: "pointer" }}
+                  style={{
+                    textAlign: "left",
+                    padding: 12,
+                    borderRadius: 10,
+                    border: `1px solid ${colors.border}`,
+                    background: "#fff",
+                    cursor: "pointer",
+                  }}
                 >
-                  <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700, color: colors.textPrimary }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 6,
+                      fontWeight: 700,
+                      color: colors.textPrimary,
+                    }}
+                  >
                     <MdReceipt style={{ color: colors.blue }} /> Bill #{inv.invoiceNumber}
                   </div>
-                  <div style={{ fontSize: "0.85rem", color: colors.textSecondary }}>{inv.clientName}</div>
+                  <div style={{ fontSize: "0.85rem", color: colors.textSecondary }}>
+                    {inv.clientName}
+                  </div>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
-                    <span style={{ fontSize: "0.7rem", fontWeight: 700, padding: "2px 8px", borderRadius: 10, background: "#e3f2fd", color: "#0d47a1" }}>
+                    <span
+                      style={{
+                        fontSize: "0.7rem",
+                        fontWeight: 700,
+                        padding: "2px 8px",
+                        borderRadius: 10,
+                        background: "#e3f2fd",
+                        color: "#0d47a1",
+                      }}
+                    >
                       {inv.divisionName || "Company level"}
                     </span>
-                    <span style={{
-                      fontSize: "0.7rem", fontWeight: 700, padding: "2px 8px", borderRadius: 10,
-                      background: inv.paymentStatus === "Paid" ? "#e8f5e9" : inv.paymentStatus === "PartiallyPaid" ? "#fff8e1" : "#ffebee",
-                      color:      inv.paymentStatus === "Paid" ? "#1b5e20" : inv.paymentStatus === "PartiallyPaid" ? "#b26a00" : "#b71c1c",
-                    }}>
-                      {inv.paymentStatus === "PartiallyPaid" ? "Partially paid" : (inv.paymentStatus || "Unpaid")}
+                    <span
+                      style={{
+                        fontSize: "0.7rem",
+                        fontWeight: 700,
+                        padding: "2px 8px",
+                        borderRadius: 10,
+                        background:
+                          inv.paymentStatus === "Paid"
+                            ? "#e8f5e9"
+                            : inv.paymentStatus === "PartiallyPaid"
+                              ? "#fff8e1"
+                              : "#ffebee",
+                        color:
+                          inv.paymentStatus === "Paid"
+                            ? "#1b5e20"
+                            : inv.paymentStatus === "PartiallyPaid"
+                              ? "#b26a00"
+                              : "#b71c1c",
+                      }}
+                    >
+                      {inv.paymentStatus === "PartiallyPaid"
+                        ? "Partially paid"
+                        : inv.paymentStatus || "Unpaid"}
                     </span>
                   </div>
                   <div style={{ fontSize: "0.8rem", color: colors.textSecondary }}>
-                    {inv.date ? new Date(inv.date).toLocaleDateString() : ""} · Rs {Number(inv.grandTotal).toLocaleString()}
+                    {inv.date ? new Date(inv.date).toLocaleDateString() : ""} · Rs{" "}
+                    {Number(inv.grandTotal).toLocaleString()}
                   </div>
                   {inv.fbrIRN && (
-                    <div style={{ fontSize: "0.72rem", color: colors.textSecondary, marginTop: 4, wordBreak: "break-all" }}>
+                    <div
+                      style={{
+                        fontSize: "0.72rem",
+                        color: colors.textSecondary,
+                        marginTop: 4,
+                        wordBreak: "break-all",
+                      }}
+                    >
                       IRN {inv.fbrIRN}
                     </div>
                   )}
@@ -314,30 +463,90 @@ export default function CreditDebitNotePage() {
         </>
       ) : (
         <>
-          <div style={{ maxWidth: 360, marginBottom: 12 }}><BillNumberField key={`${docType}-${selected.id}`} companyId={selected.companyId || selectedCompany.id} divisionId={selected.divisionId} documentType={isCredit ? "credit-note" : "debit-note"} mode={numberMode} onModeChange={setNumberMode} number={customNumber} onNumberChange={setCustomNumber} onValidityChange={setNumberValid} disabled={submitting} /></div>
-          <button onClick={clearSelection} style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "none", border: "none", color: colors.blue, cursor: "pointer", padding: 0, marginBottom: 8 }}>
+          <div style={{ maxWidth: 360, marginBottom: 12 }}>
+            <BillNumberField
+              key={`${docType}-${selected.id}`}
+              companyId={selected.companyId || selectedCompany.id}
+              divisionId={selected.divisionId}
+              documentType={isCredit ? "credit-note" : "debit-note"}
+              mode={numberMode}
+              onModeChange={setNumberMode}
+              number={customNumber}
+              onNumberChange={setCustomNumber}
+              onValidityChange={setNumberValid}
+              disabled={submitting}
+            />
+          </div>
+          <button
+            onClick={clearSelection}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 4,
+              background: "none",
+              border: "none",
+              color: colors.blue,
+              cursor: "pointer",
+              padding: 0,
+              marginBottom: 8,
+            }}
+          >
             <MdArrowBack /> Choose a different invoice
           </button>
 
-          <div style={{ padding: 12, borderRadius: 10, border: `1px solid ${colors.border}`, background: colors.inputBg, marginBottom: 12 }}>
+          <div
+            style={{
+              padding: 12,
+              borderRadius: 10,
+              border: `1px solid ${colors.border}`,
+              background: colors.inputBg,
+              marginBottom: 12,
+            }}
+          >
             <strong>Bill #{selected.invoiceNumber}</strong> · {selected.clientName}
-            <span style={{ marginLeft: 8, fontSize: "0.72rem", fontWeight: 700, padding: "2px 8px", borderRadius: 10, background: "#e3f2fd", color: "#0d47a1" }}>
+            <span
+              style={{
+                marginLeft: 8,
+                fontSize: "0.72rem",
+                fontWeight: 700,
+                padding: "2px 8px",
+                borderRadius: 10,
+                background: "#e3f2fd",
+                color: "#0d47a1",
+              }}
+            >
               {selected.divisionName || "Company level"}
             </span>
-            {selected.fbrIRN && <div style={{ fontSize: "0.78rem", color: colors.textSecondary, wordBreak: "break-all" }}>IRN {selected.fbrIRN}</div>}
+            {selected.fbrIRN && (
+              <div
+                style={{ fontSize: "0.78rem", color: colors.textSecondary, wordBreak: "break-all" }}
+              >
+                IRN {selected.fbrIRN}
+              </div>
+            )}
           </div>
 
           {/* Lines */}
           <div data-admin-table-region="" style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
               <thead>
-                <tr style={{ textAlign: "left", color: colors.textSecondary, borderBottom: `1px solid ${colors.border}` }}>
+                <tr
+                  style={{
+                    textAlign: "left",
+                    color: colors.textSecondary,
+                    borderBottom: `1px solid ${colors.border}`,
+                  }}
+                >
                   <th style={{ padding: 6 }}>Incl.</th>
                   <th style={{ padding: 6 }}>Item</th>
                   <th style={{ padding: 6 }}>HS</th>
                   <th style={{ padding: 6, textAlign: "right" }}>Invoiced</th>
-                  <th style={{ padding: 6, textAlign: "right" }}>{isCredit ? "Return qty" : "Adjust qty"}</th>
-                  <th style={{ padding: 6, textAlign: "right" }}>{isCredit ? "Rate (fixed)" : "Rate / delta"}</th>
+                  <th style={{ padding: 6, textAlign: "right" }}>
+                    {isCredit ? "Return qty" : "Adjust qty"}
+                  </th>
+                  <th style={{ padding: 6, textAlign: "right" }}>
+                    {isCredit ? "Rate (fixed)" : "Rate / delta"}
+                  </th>
                   <th style={{ padding: 6, textAlign: "right" }}>Total</th>
                 </tr>
               </thead>
@@ -346,21 +555,40 @@ export default function CreditDebitNotePage() {
                   const oQty = l.include && Number(l.noteQty) > Number(l.invoicedQty);
                   const oRate = l.include && Number(l.noteRate) > Number(l.invoicedRate);
                   return (
-                    <tr key={l.id} style={{ borderBottom: "1px solid #eef1f5", opacity: l.include ? 1 : 0.5 }}>
+                    <tr
+                      key={l.id}
+                      style={{ borderBottom: "1px solid #eef1f5", opacity: l.include ? 1 : 0.5 }}
+                    >
                       <td style={{ padding: 6 }}>
-                        <input type="checkbox" checked={l.include} onChange={(e) => updateLine(l.id, { include: e.target.checked })} />
+                        <input
+                          type="checkbox"
+                          checked={l.include}
+                          onChange={(e) => updateLine(l.id, { include: e.target.checked })}
+                        />
                       </td>
-                      <td style={{ padding: 6 }}><RichText text={l.description} /></td>
+                      <td style={{ padding: 6 }}>
+                        <RichText text={l.description} />
+                      </td>
                       <td style={{ padding: 6, color: colors.textSecondary }}>{l.hsCode || "—"}</td>
                       <td style={{ padding: 6, textAlign: "right" }}>
-                        {Number(l.invoicedQty).toLocaleString()} {l.uom} @ {Number(l.invoicedRate).toLocaleString()}
+                        {Number(l.invoicedQty).toLocaleString()} {l.uom} @{" "}
+                        {Number(l.invoicedRate).toLocaleString()}
                       </td>
                       <td style={{ padding: 6, textAlign: "right" }}>
                         <input
-                          type="number" min="0" step="any" disabled={!l.include}
+                          type="number"
+                          min="0"
+                          step="any"
+                          disabled={!l.include}
                           value={l.noteQty}
                           onChange={(e) => updateLine(l.id, { noteQty: e.target.value })}
-                          style={{ width: 84, padding: "4px 6px", textAlign: "right", borderRadius: 6, border: `1px solid ${oQty ? "#e53935" : colors.border}` }}
+                          style={{
+                            width: 84,
+                            padding: "4px 6px",
+                            textAlign: "right",
+                            borderRadius: 6,
+                            border: `1px solid ${oQty ? "#e53935" : colors.border}`,
+                          }}
                         />
                       </td>
                       <td style={{ padding: 6, textAlign: "right" }}>
@@ -368,16 +596,28 @@ export default function CreditDebitNotePage() {
                           Number(l.noteRate).toLocaleString()
                         ) : (
                           <input
-                            type="number" min="0" step="any" disabled={!l.include}
+                            type="number"
+                            min="0"
+                            step="any"
+                            disabled={!l.include}
                             value={l.noteRate}
                             onChange={(e) => updateLine(l.id, { noteRate: e.target.value })}
                             title="Per-unit adjustment value — e.g. the undercharged amount per unit. Cannot exceed the invoiced rate."
-                            style={{ width: 84, padding: "4px 6px", textAlign: "right", borderRadius: 6, border: `1px solid ${oRate ? "#e53935" : colors.border}` }}
+                            style={{
+                              width: 84,
+                              padding: "4px 6px",
+                              textAlign: "right",
+                              borderRadius: 6,
+                              border: `1px solid ${oRate ? "#e53935" : colors.border}`,
+                            }}
                           />
                         )}
                       </td>
                       <td style={{ padding: 6, textAlign: "right" }}>
-                        {(Number(l.noteQty || 0) * Number(l.noteRate || 0)).toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                        {(Number(l.noteQty || 0) * Number(l.noteRate || 0)).toLocaleString(
+                          undefined,
+                          { maximumFractionDigits: 2 },
+                        )}
                       </td>
                     </tr>
                   );
@@ -385,36 +625,91 @@ export default function CreditDebitNotePage() {
               </tbody>
             </table>
           </div>
-          {overQty && <p style={{ color: "#e53935", fontSize: "0.8rem" }}>A quantity exceeds what was invoiced.</p>}
-          {overRate && <p style={{ color: "#e53935", fontSize: "0.8rem" }}>An adjustment rate exceeds the invoiced rate (FBR caps the note at the original).</p>}
+          {overQty && (
+            <p style={{ color: "#e53935", fontSize: "0.8rem" }}>
+              A quantity exceeds what was invoiced.
+            </p>
+          )}
+          {overRate && (
+            <p style={{ color: "#e53935", fontSize: "0.8rem" }}>
+              An adjustment rate exceeds the invoiced rate (FBR caps the note at the original).
+            </p>
+          )}
 
           {/* Reason + remarks + stock toggle */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(240px, 100%), 1fr))", gap: 12, marginTop: 12 }}>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(240px, 100%), 1fr))",
+              gap: 12,
+              marginTop: 12,
+            }}
+          >
             <label style={{ fontSize: "0.85rem", color: colors.textSecondary }}>
               Reason (FBR official list)
-              <select value={reason} onChange={(e) => setReason(e.target.value)} style={{ width: "100%", padding: 8, borderRadius: 8, border: `1px solid ${colors.border}`, marginTop: 4 }}>
+              <select
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                style={{
+                  width: "100%",
+                  padding: 8,
+                  borderRadius: 8,
+                  border: `1px solid ${colors.border}`,
+                  marginTop: 4,
+                }}
+              >
                 <option value="">Select a reason…</option>
-                {FBR_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
+                {FBR_REASONS.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
               </select>
             </label>
             <label style={{ fontSize: "0.85rem", color: colors.textSecondary }}>
               Remarks {reason === "Others" && <span style={{ color: "#e53935" }}>*</span>}
               <input
-                value={remarks} onChange={(e) => setRemarks(e.target.value)}
+                value={remarks}
+                onChange={(e) => setRemarks(e.target.value)}
                 placeholder={reason === "Others" ? "Required when reason is Others" : "Optional"}
-                style={{ width: "100%", padding: 8, borderRadius: 8, border: `1px solid ${needsRemarks ? "#e53935" : colors.border}`, marginTop: 4, boxSizing: "border-box" }}
+                style={{
+                  width: "100%",
+                  padding: 8,
+                  borderRadius: 8,
+                  border: `1px solid ${needsRemarks ? "#e53935" : colors.border}`,
+                  marginTop: 4,
+                  boxSizing: "border-box",
+                }}
               />
             </label>
           </div>
-          <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, fontSize: "0.88rem", color: colors.textPrimary }}>
+          <label
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              marginTop: 12,
+              fontSize: "0.88rem",
+              color: colors.textPrimary,
+            }}
+          >
             <input
               type="checkbox"
               checked={affectsStock}
-              onChange={(e) => { setAffectsStock(e.target.checked); setStockTouched(true); }}
+              onChange={(e) => {
+                setAffectsStock(e.target.checked);
+                setStockTouched(true);
+              }}
             />
             <span>
-              Goods physically {isCredit ? "returned — add the quantities back to stock" : "shipped — deduct the quantities from stock"}
-              <span style={{ color: colors.textSecondary }}> (off = value-only adjustment, inventory untouched)</span>
+              Goods physically{" "}
+              {isCredit
+                ? "returned — add the quantities back to stock"
+                : "shipped — deduct the quantities from stock"}
+              <span style={{ color: colors.textSecondary }}>
+                {" "}
+                (off = value-only adjustment, inventory untouched)
+              </span>
             </span>
           </label>
 
@@ -429,18 +724,46 @@ export default function CreditDebitNotePage() {
           />
 
           {/* Totals + submit */}
-          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 16 }}>
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: 12,
+              marginTop: 16,
+            }}
+          >
             <div style={{ fontSize: "0.9rem", color: colors.textPrimary }}>
-              <div>Subtotal: <strong>Rs {subtotal.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong></div>
-              <div style={{ color: colors.textSecondary }}>GST ({gstRate}%): Rs {gstAmount.toLocaleString(undefined, { maximumFractionDigits: 2 })}</div>
-              <div>Grand total: <strong>Rs {grandTotal.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong></div>
+              <div>
+                Subtotal:{" "}
+                <strong>
+                  Rs {subtotal.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                </strong>
+              </div>
+              <div style={{ color: colors.textSecondary }}>
+                GST ({gstRate}%): Rs{" "}
+                {gstAmount.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+              </div>
+              <div>
+                Grand total:{" "}
+                <strong>
+                  Rs {grandTotal.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                </strong>
+              </div>
             </div>
             <button
-              onClick={handleSubmit} disabled={!canSubmit}
+              onClick={handleSubmit}
+              disabled={!canSubmit}
               style={{
-                padding: "12px 20px", borderRadius: 8, border: "none", fontWeight: 700, fontSize: "0.95rem",
+                padding: "12px 20px",
+                borderRadius: 8,
+                border: "none",
+                fontWeight: 700,
+                fontSize: "0.95rem",
                 cursor: canSubmit ? "pointer" : "not-allowed",
-                background: canSubmit ? (isCredit ? colors.purple : colors.teal) : "#c5c9d1", color: "#fff",
+                background: canSubmit ? (isCredit ? colors.purple : colors.teal) : "#c5c9d1",
+                color: "#fff",
               }}
             >
               {submitting ? "Creating…" : `Generate ${label}`}
