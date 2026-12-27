@@ -90,6 +90,7 @@ export default function BulkFbrPreviewDialog({ invoices: allInvoices, onClose })
               data: parsed,
               itemCount: data.preview?.itemCount ?? 0,
               url: data.preview?.url ?? "",
+              note: data.preview?.note ?? "",
               originalLineCount: data.preview?.originalLineCount ?? 0,
             },
           }));
@@ -303,6 +304,7 @@ function BillRow({ invoice, expanded, payload, onToggle, fmtMoney }) {
               itemCount={payload.itemCount}
               originalLineCount={payload.originalLineCount}
               url={payload.url}
+              note={payload.note}
             />
           )}
         </div>

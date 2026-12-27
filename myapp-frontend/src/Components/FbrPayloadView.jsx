@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { MdCheckCircle, MdContentCopy } from "react-icons/md";
+import { Alert } from "../ui/Kit";
 
 /**
  * Everything one bill sends to FBR, read straight from the payload the server
@@ -86,7 +87,7 @@ function show(value, kind = "text") {
   return String(value);
 }
 
-export default function FbrPayloadView({ payload, itemCount, originalLineCount, url }) {
+export default function FbrPayloadView({ payload, itemCount, originalLineCount, url, note }) {
   const [copied, setCopied] = useState(false);
   const items = useMemo(() => payload?.items ?? [], [payload]);
   const json = useMemo(() => JSON.stringify(payload, null, 2), [payload]);
@@ -117,6 +118,9 @@ export default function FbrPayloadView({ payload, itemCount, originalLineCount, 
 
   return (
     <div style={s.wrap}>
+      {/* Only for a bill already filed: how this relates to that filing. */}
+      {note && <Alert tone="info">{note}</Alert>}
+
       {/* What the bill comes to at FBR, tax by tax. */}
       <section>
         <div style={s.sectionTitle}>Totals sent to FBR</div>

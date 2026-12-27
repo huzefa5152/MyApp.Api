@@ -25,6 +25,7 @@ export default function FbrPreviewDialog({ invoiceId, onClose }) {
   const [origLineCount, setOrigLineCount] = useState(0);
   const [itemCount, setItemCount] = useState(0);
   const [url, setUrl] = useState("");
+  const [note, setNote] = useState("");
 
   useEffect(() => {
     if (!invoiceId) return;
@@ -46,6 +47,7 @@ export default function FbrPreviewDialog({ invoiceId, onClose }) {
         setOrigLineCount(data.preview?.originalLineCount ?? 0);
         setItemCount(data.preview?.itemCount ?? 0);
         setUrl(data.preview?.url ?? "");
+        setNote(data.preview?.note ?? "");
       } catch (e) {
         if (cancelled) return;
         setError(e.response?.data?.errorMessage || e.message || "Failed to load preview");
@@ -119,7 +121,7 @@ export default function FbrPreviewDialog({ invoiceId, onClose }) {
                 </div>
               </Alert>
 
-              <FbrPayloadView payload={payload} itemCount={itemCount} />
+              <FbrPayloadView payload={payload} itemCount={itemCount} note={note} />
             </>
           )}
         </div>

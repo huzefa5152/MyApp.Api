@@ -351,6 +351,8 @@ Max defaults: 100 normal, 200 audit. Caller-supplied `pageSize=999999` is silent
 ### 10. FBR integration specifics
 
 - POST to FBR (`/submit`, `/validate`) is **never retried** by the Polly resilience handler — see `Program.cs: Retry.ShouldHandle` skipping `HttpMethod.Post`. Retrying a POST after a timeout can issue a duplicate IRN.
+- **The preview is the submission** (2026-12-27). `PostInvoiceAsync(dryRun)` runs the same catalog / scenario refresh as Validate and Submit, on an untracked copy of the bill (`PreviewCopy`) that is never saved. It used to skip the refresh and could show a sale type Submit then replaced. A new step that changes the payload must not sit behind `!dryRun`. A filed bill's preview carries a `Note`: it is rebuilt from today's records, and FBR Monitor keeps the request really sent.
+- **Further tax filed is the bill's own `FurtherTaxAmount`**, 0 included. 0% for an unregistered buyer is the operator's choice, never an anomaly to flag or correct (maintainer, 2026-12-27).
 - Reference-data endpoints (`/provinces`, `/hscodes`, …): gated by `fbr.reference.read`. Never bleed one tenant's token to fetch catalogs for another tenant.
 
 ### 11. SQL Server gotchas
@@ -453,7 +455,7 @@ working rule for every agent on this branch:
 | Valued stock entries (isolated local SQL only) | `py -3.14 scripts/test_stock_entry_workflow.py --base http://localhost:5191 --database <isolated-local-test-db>` | `41 stock-entry workflow checks passed` |
 | Commercial costs + local purchases: one pool for challan / bill / form / dialog, races, edits, sale-side floor, IDOR | `python scripts/test_trader_commercial_costs.py --base <url> --db "<conn>"` | `124/124 commercial cost checks passed` |
 | Costs book supplier purchases automatically: create/edit/move/clear, lock once paid or credited, entered bills win, closed period, cancel/delete, tenant | `python scripts/test_cost_purchase_sync.py --base <url> --db "<conn>"` | `49/49 cost purchase sync checks passed` |
-| FBR is sent the bill's own further tax: 0, blank, 3 and 4 on create, both ways on edit, registered and unregistered buyers, several lines to the paisa | `python scripts/test_fbr_further_tax_follows_bill.py --base <url>` | `34/34 FBR further tax checks passed` |
+| FBR is sent the bill's own further tax: 0, blank, 3 and 4 on create, both ways on edit, registered and unregistered buyers, several lines to the paisa; the preview equals what Validate and Submit build, saves nothing, and says when a bill is already filed | `python scripts/test_fbr_further_tax_follows_bill.py --base <url>` (add `--db <local db>` for the comparison with Validate) | `43/43 FBR further tax checks passed` |
 | Further tax default, the unregistered-buyer statement and the submit confirmation wording (offline) | `node scripts/test_further_tax_defaults.mjs` | `53 checks passed` |
 | One customer / supplier per name per company: simultaneous saves, case and outer spaces, rename | `python scripts/test_party_name_guard.py --base <url>` | `8/8 party name guard checks passed` |
 | FBR purchase import creates one supplier per seller, even with many invoices from a new seller in one file | `python scripts/test_fbr_import_supplier_reuse.py --base <url>` | `10/10 FBR import supplier reuse checks passed` |

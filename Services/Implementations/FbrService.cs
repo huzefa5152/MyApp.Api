@@ -765,16 +765,44 @@ namespace MyApp.Api.Services.Implementations
             => await PostInvoiceAsync(invoiceId, isSubmit: false, scenarioId, dryRun: false);
 
         /// <summary>
-        /// Build the exact JSON we would POST to FBR's validate endpoint —
-        /// without actually sending. Lets operators sanity-check the
-        /// grouped items / values before clicking the real button.
-        /// Returns the same structure as a normal validate, but populates
-        /// `Preview` with the JSON and skips both the HTTP call and any
-        /// FBR-status mutations on the bill. Pre-validate still runs so
-        /// missing fields are caught before the build even starts.
+        /// Build the exact JSON Submit would POST to FBR, without sending it:
+        /// the same catalog refresh, grouping and tax arithmetic, so what the
+        /// operator reads here is what FBR gets. Nothing is saved, and the
+        /// pre-flight is skipped, so an incomplete bill can be looked at too.
         /// </summary>
         public async Task<FbrSubmissionResult> PreviewInvoicePayloadAsync(int invoiceId, string? scenarioId = null)
             => await PostInvoiceAsync(invoiceId, isSubmit: false, scenarioId, dryRun: true);
+
+        /// <summary>
+        /// The invoice the preview works on: an untracked copy, so the catalog
+        /// refresh Submit does can be applied to it without being saved. The
+        /// related records are only read, so they are shared.
+        /// </summary>
+        private Invoice PreviewCopy(Invoice source)
+        {
+            var copy = (Invoice)_db.Entry(source).CurrentValues.ToObject();
+            copy.Company = source.Company;
+            copy.Client = source.Client;
+            copy.DeliveryChallans = source.DeliveryChallans;
+            copy.OriginalInvoice = source.OriginalInvoice;
+            copy.Items = source.Items.Select(line =>
+            {
+                var item = (InvoiceItem)_db.Entry(line).CurrentValues.ToObject();
+                item.ItemType = line.ItemType;
+                item.DeliveryItem = line.DeliveryItem;
+                item.Adjustment = line.Adjustment;
+                return item;
+            }).ToList();
+            return copy;
+        }
+
+        // A filed bill's preview is rebuilt from today's records, not read back
+        // from FBR, and the reader has to know that. Null while it is still to
+        // be sent: then the payload simply is what will go.
+        private static string? PreviewNote(Invoice invoice) =>
+            string.Equals(invoice.FbrStatus, FbrSubmissionStatus.Submitted, StringComparison.OrdinalIgnoreCase)
+                ? "This bill is already filed. This is rebuilt from the bill as it is now; FBR Monitor keeps the request that was sent."
+                : null;
 
         private async Task<FbrSubmissionResult> PostInvoiceAsync(int invoiceId, bool isSubmit, string? scenarioId, bool dryRun)
         {
@@ -789,6 +817,8 @@ namespace MyApp.Api.Services.Implementations
             // Excluded means kept out of FBR on every path, single or bulk, screen or agent.
             if (invoice.IsFbrExcluded)
                 return Fail("This bill is excluded from FBR. Include it in FBR first, then validate or submit it.");
+
+            if (dryRun) invoice = PreviewCopy(invoice);
 
             if (!dryRun && TaxFilingProjection.NeedsInitialAdjustment(invoice))
                 return Fail("Needs adjustment: open Invoices and complete the initial tax filing review before FBR validation or submission.");
@@ -893,14 +923,16 @@ namespace MyApp.Api.Services.Implementations
             //     (HSCode / UOM / FbrUOMId / SaleType) plus the display
             //     ItemTypeName. Quantity / unit price / SRO references
             //     stay as the operator entered them.
-            //   • Skipped for dry-run preview — preview is read-only.
+            //   • The preview applies it too, on its own copy (PreviewCopy). It
+            //     used to skip it, and so could show an HS code or sale type
+            //     that Submit then replaced (2026-12-27).
             //   • Demo / sandbox scenario bills (IsDemo) take a SEPARATE branch:
             //     they all reuse one shared catalog ItemType, so SaleType is
             //     reconciled from the SN scenario (authoritative) rather than the
             //     item — otherwise 3rd-Schedule / Reduced-Rate scenarios get
             //     clobbered to the item's Standard-Rate sale type and FBR rejects
             //     the saleType↔scenarioId mismatch.
-            if (!dryRun && invoice.TaxFilingRowsJson == null
+            if (invoice.TaxFilingRowsJson == null
                 && !string.Equals(invoice.FbrStatus, FbrSubmissionStatus.Submitted, StringComparison.OrdinalIgnoreCase))
             {
                 if (invoice.IsDemo)
@@ -930,7 +962,7 @@ namespace MyApp.Api.Services.Implementations
                                 anyChanged = true;
                             }
                         }
-                        if (anyChanged)
+                        if (anyChanged && !dryRun)
                             await _db.SaveChangesAsync();
                     }
                 }
@@ -960,7 +992,7 @@ namespace MyApp.Api.Services.Implementations
                             if (line.ItemTypeName != t.Name) { line.ItemTypeName = t.Name; anyChanged = true; }
                         }
 
-                        if (anyChanged)
+                        if (anyChanged && !dryRun)
                             await _db.SaveChangesAsync();
                     }
                 }
@@ -1221,7 +1253,8 @@ namespace MyApp.Api.Services.Implementations
                     {
                         ReviewRequired = TaxFilingProjection.NeedsInitialAdjustment(invoice) || TaxFilingProjection.NeedsReReview(invoice),
                         Json = json,
-                        Url = url,
+                        Url = GetSubmitUrl(company),
+                        Note = PreviewNote(invoice),
                         ItemCount = fbrRequest.Items.Count,
                         OriginalLineCount = invoice.Items.Count,
                     }

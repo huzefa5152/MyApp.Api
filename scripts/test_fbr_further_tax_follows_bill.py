@@ -9,9 +9,14 @@ checks run here so that shape of bug cannot arrive unnoticed.
 Runs against a LOCAL backend on a throwaway company. The preview endpoint builds
 the payload without sending anything, so the dummy token never reaches PRAL.
 
-  python scripts/test_fbr_further_tax_follows_bill.py --base http://localhost:5134 [--keep]
+Sections 5 and 6 (2026-12-27) hold the preview to its promise: it applies the same
+catalog refresh Validate and Submit do, saves nothing, and says so when the bill is
+already filed. --db adds the comparison with Validate: it needs a bill reviewed before
+filing rows existed, which no screen can make any more.
+
+  python scripts/test_fbr_further_tax_follows_bill.py --base http://localhost:5134 [--db MyApp_Trader_Local] [--keep]
 """
-import argparse, json, sys, urllib.error, urllib.request
+import argparse, json, subprocess, sys, urllib.error, urllib.request
 from datetime import datetime
 
 results = []
@@ -44,6 +49,8 @@ def main():
     ap.add_argument("--base", default="http://localhost:5134")
     ap.add_argument("--user", default="admin")
     ap.add_argument("--password", default="admin123")
+    ap.add_argument("--db", help="LOCAL database name, for the case that needs an old-style review")
+    ap.add_argument("--server", default=r".\MSSQLSERVER02")
     ap.add_argument("--keep", action="store_true", help="leave the throwaway company for a look at the screens")
     a = ap.parse_args()
     b = a.base
@@ -167,6 +174,68 @@ def main():
         check("the bill charges 4.00", abs(float(d.get("furtherTaxAmount") or 0) - 4.00) < 0.005, d.get("furtherTaxAmount"))
         check("the filing adds up to 4.00 too, whatever the item rounding",
               bool(pitems) and filed_total == 4.00, f"items={[i['furtherTax'] for i in pitems]} total={filed_total}")
+
+        def preview(bill_id):
+            """No scenarioId in the query: that is how the screen's dialog asks."""
+            s, pv = http(b, "GET", f"/api/fbr/{bill_id}/preview-payload", t)
+            pv = (pv or {}).get("preview") or {} if s == 200 else {}
+            return pv, json.loads(pv.get("json") or "{}")
+
+        def line_of(bill_id):
+            s, d = http(b, "GET", f"/api/invoices/{bill_id}", t)
+            return d["items"][0]
+
+        print("\n[5. The preview is what Submit would send, and saves nothing]")
+        # The line says reduced rate, the catalog says standard. Validate and Submit file
+        # the catalog's sale type; the preview used to show the line's. The buyer is
+        # Registered with no NTN, so the pre-flight refuses it here and nothing is sent.
+        s, no_ntn = http(b, "POST", "/api/clients", t, {
+            "name": f"No NTN Buyer {tag}", "address": "1 Test Road, Karachi", "companyId": cid,
+            "fbrProvinceCode": 8, "registrationType": "Registered"})
+        assert s in (200, 201), f"create no-NTN client: {s} {no_ntn}"
+        s, d = http(b, "POST", "/api/invoices/standalone", t, {
+            "date": datetime.now().strftime("%Y-%m-%dT00:00:00Z"), "companyId": cid, "clientId": no_ntn["id"],
+            "gstRate": 18, "taxTreatment": "FBR", "documentType": 4, "paymentMode": "Credit",
+            "furtherTaxRate": 0, "items": [{**line, "saleType": "Goods at Reduced Rate"}]})
+        assert s in (200, 201), f"create drifted bill: {s} {d}"
+        made_bills.append(d["id"])
+        before = line_of(d["id"])["saleType"]
+        pv, body = preview(d["id"])
+        shown = body["items"][0] if body.get("items") else {}
+        check("the line itself says reduced rate", before == "Goods at Reduced Rate", before)
+        check("the preview shows the sale type that would be filed", shown.get("saleType") == STANDARD, shown.get("saleType"))
+        check("looking at the preview changes nothing on the bill", line_of(d["id"])["saleType"] == before,
+              line_of(d["id"])["saleType"])
+        check("the preview names the submit address, not validate", "postinvoicedata" in (pv.get("url") or ""), pv.get("url"))
+        check("a bill still to be filed carries no note", bool(pv) and not pv.get("note"), pv.get("note"))
+        if a.db:
+            q = (f"SET NOCOUNT ON; UPDATE Invoices SET FbrReviewedAt=GETUTCDATE() "
+                 f"WHERE Id={int(d['id'])} AND CompanyId={int(cid)}; SELECT @@ROWCOUNT")
+            out = subprocess.run(["sqlcmd", "-S", a.server, "-d", a.db, "-E", "-C", "-I", "-b", "-h", "-1", "-Q", q],
+                                 capture_output=True, text=True)
+            assert out.returncode == 0 and out.stdout.strip() == "1", out.stdout + out.stderr
+            s, v = http(b, "POST", f"/api/fbr/{d['id']}/validate", t)
+            s2, log = http(b, "GET", f"/api/fbr-monitor?companyId={cid}&page=1&pageSize=50", t)
+            rows = [x for x in (log or {}).get("items", []) if x["invoiceId"] == d["id"]]
+            check("the pre-flight refused it, so nothing went to FBR",
+                  not v.get("success") and bool(rows) and all(not x.get("httpStatusCode") for x in rows),
+                  f"{s} {v} {s2} {rows[:1]}")
+            after = line_of(d["id"])
+            check("and what Validate put on the line is what the preview had shown",
+                  after["saleType"] == shown.get("saleType") and after["hsCode"] == shown.get("hsCode"),
+                  f"line={after['saleType']}/{after['hsCode']} preview={shown.get('saleType')}/{shown.get('hsCode')}")
+        else:
+            print("  (skipped the comparison with Validate: pass --db)")
+
+        print("\n[6. A bill already filed says so]")
+        done = bill(unreg, 0)
+        s, r = http(b, "POST", f"/api/fbr/{done['id']}/reset-submission", t, {
+            "mode": "recordExisting", "reason": "test", "irn": f"TEST{tag}"})
+        pv, body = preview(done["id"])
+        check("the note says it is already filed", s == 200 and "already filed" in (pv.get("note") or ""),
+              f"{s} {r} {pv.get('note')}")
+        check("  and its further tax stays the bill's 0",
+              bool(body.get("items")) and sum(i["furtherTax"] for i in body["items"]) == 0, body)
     finally:
         if a.keep:
             print(f"kept company {cid}")
