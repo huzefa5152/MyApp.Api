@@ -82,7 +82,7 @@ function show(value, kind = "text") {
   return String(value);
 }
 
-export default function FbrPayloadView({ payload, itemCount, originalLineCount, url }) {
+export default function FbrPayloadView({ payload, itemCount, originalLineCount, url, note }) {
   const [copied, setCopied] = useState(false);
   const items = useMemo(() => payload?.items ?? [], [payload]);
   const json = useMemo(() => JSON.stringify(payload, null, 2), [payload]);
@@ -113,6 +113,9 @@ export default function FbrPayloadView({ payload, itemCount, originalLineCount, 
 
   return (
     <div style={s.wrap}>
+      {/* Only for a bill already filed: how this relates to that filing. */}
+      {note && <div style={s.filedNote}>{note}</div>}
+
       {/* What the bill comes to at FBR, tax by tax. */}
       <section>
         <div style={s.sectionTitle}>Totals sent to FBR</div>
@@ -246,6 +249,16 @@ const s = {
     marginBottom: "0.45rem",
   },
   note: { fontSize: "0.8rem", color: "#5f6d7e", marginTop: "0.45rem", overflowWrap: "anywhere" },
+
+  filedNote: {
+    background: "#eef4fb",
+    border: "1px solid #b7d4f0",
+    borderRadius: 8,
+    color: "#1a2332",
+    fontSize: "0.86rem",
+    lineHeight: 1.45,
+    padding: "0.7rem 0.9rem",
+  },
 
   totalsGrid: {
     display: "grid",

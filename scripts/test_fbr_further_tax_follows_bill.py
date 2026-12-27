@@ -10,9 +10,13 @@ Sales Detail report states the same figure.
 Runs against a LOCAL backend on a throwaway company. The preview endpoint builds
 the payload without sending anything, so the dummy token never reaches PRAL.
 
-  python scripts/test_fbr_further_tax_follows_bill.py --base http://localhost:5134 [--keep]
+Sections 6 and 7 (2026-12-27) hold the preview to its promise: it applies the same
+catalog and scenario refresh Validate and Submit do, saves nothing, and says so
+when the bill is already filed. --db adds the bill filed before the 2026-11-19 fix.
+
+  python scripts/test_fbr_further_tax_follows_bill.py --base http://localhost:5134 [--db MyApp_Importer_Local] [--keep]
 """
-import argparse, json, sys, urllib.error, urllib.request
+import argparse, json, subprocess, sys, urllib.error, urllib.request
 from datetime import datetime
 
 results = []
@@ -45,6 +49,8 @@ def main():
     ap.add_argument("--base", default="http://localhost:5134")
     ap.add_argument("--user", default="admin")
     ap.add_argument("--password", default="admin123")
+    ap.add_argument("--db", help="LOCAL database name, for the case that needs an old filing date")
+    ap.add_argument("--server", default=r".\MSSQLSERVER02")
     ap.add_argument("--keep", action="store_true", help="leave the throwaway company for a look at the screens")
     a = ap.parse_args()
     b = a.base
@@ -182,6 +188,81 @@ def main():
         zero = [i for i, want in expected.items() if want == 0]
         check("no unregistered 0% bill is shown at the statutory 4%",
               bool(zero) and all(by_bill.get(i) == 0 for i in zero), {i: by_bill.get(i) for i in zero})
+
+        def preview(bill_id):
+            """No scenarioId in the query: that is how the screen's dialog asks."""
+            s, pv = http(b, "GET", f"/api/fbr/{bill_id}/preview-payload", t)
+            pv = (pv or {}).get("preview") or {} if s == 200 else {}
+            return pv, json.loads(pv.get("json") or "{}")
+
+        def line_of(bill_id):
+            s, d = http(b, "GET", f"/api/invoices/{bill_id}", t)
+            return d["items"][0]
+
+        print("\n[6. The preview is what Submit would send, and saves nothing]")
+        # The line says standard rate, the bill's scenario is 3rd Schedule. Validate and
+        # Submit file the scenario's sale type; the preview used to show the line's. The
+        # buyer is Registered with no NTN, so the pre-flight refuses it here and nothing
+        # is ever sent.
+        no_ntn = http(b, "POST", "/api/clients", t, {
+            "name": f"No NTN Buyer {tag}", "address": "1 Test Road, Karachi", "companyId": cid,
+            "fbrProvinceCode": 8, "registrationType": "Registered"})[1]
+        s, d = http(b, "POST", "/api/invoices/standalone", t, {
+            "date": datetime.now().strftime("%Y-%m-%dT00:00:00Z"), "companyId": cid, "clientId": no_ntn["id"],
+            "gstRate": 18, "taxTreatment": "FBR", "documentType": 4, "paymentMode": "Credit",
+            "paymentTerms": "[SN008] 3rd schedule goods", "furtherTaxRate": 0, "items": [line]})
+        assert s in (200, 201), f"create SN008 bill: {s} {d}"
+        made_bills.append(d["id"])
+        before = line_of(d["id"])["saleType"]
+        pv, body = preview(d["id"])
+        shown = body["items"][0] if body.get("items") else {}
+        check("the line itself still says standard rate", before == STANDARD, before)
+        check("the preview shows the sale type that would be filed", shown.get("saleType") == "3rd Schedule Goods",
+              shown.get("saleType"))
+        check("looking at the preview changes nothing on the bill", line_of(d["id"])["saleType"] == before,
+              line_of(d["id"])["saleType"])
+        check("the preview names the submit address, not validate",
+              "postinvoicedata" in (pv.get("url") or ""), pv.get("url"))
+        check("a bill still to be filed carries no note", not pv.get("note"), pv.get("note"))
+        s, v = http(b, "POST", f"/api/fbr/{d['id']}/validate", t)
+        s2, log = http(b, "GET", f"/api/fbr-monitor?companyId={cid}&page=1&pageSize=50", t)
+        rows = [x for x in (log or {}).get("items", []) if x["invoiceId"] == d["id"]]
+        check("the pre-flight refused it, so nothing went to FBR",
+              s == 200 and not v.get("success") and bool(rows) and all(not x.get("httpStatusCode") for x in rows),
+              f"{s} {v} {rows[:1]}")
+        after = line_of(d["id"])
+        check("and what Validate put on the line is what the preview had shown",
+              after["saleType"] == shown.get("saleType") and after["hsCode"] == shown.get("hsCode"),
+              f"line={after['saleType']}/{after['hsCode']} preview={shown.get('saleType')}/{shown.get('hsCode')}")
+
+        print("\n[7. A bill already filed says so]")
+        manual = bill(unreg, 0)
+        s, r = http(b, "POST", f"/api/fbr/{manual['id']}/reset-submission", t, {
+            "mode": "recordManual", "reason": "test", "manualFbrInvoiceNumber": f"T{tag}"})
+        pv, body = preview(manual["id"])
+        check("filed by hand: the note says nothing was sent from here",
+              s == 200 and "by hand" in (pv.get("note") or ""), f"{s} {r} {pv.get('note')}")
+        check("  and its further tax stays the bill's 0", sum(i["furtherTax"] for i in body.get("items", [])) == 0, body)
+        if a.db:
+            def filed_on(when):
+                q = (f"SET NOCOUNT ON; UPDATE Invoices SET FbrStatus='Submitted', FbrFiledManually=0, "
+                     f"FbrSubmittedAt='{when}' WHERE Id={int(manual['id'])} AND CompanyId={int(cid)}; SELECT @@ROWCOUNT")
+                out = subprocess.run(["sqlcmd", "-S", a.server, "-d", a.db, "-E", "-C", "-I", "-b", "-h", "-1", "-Q", q],
+                                     capture_output=True, text=True)
+                assert out.returncode == 0 and out.stdout.strip() == "1", out.stdout + out.stderr
+            filed_on("2026-10-14T10:00:00")
+            pv, body = preview(manual["id"])
+            check("filed before the fix: the preview shows the 4% FBR was really sent",
+                  sum(i["furtherTax"] for i in body["items"]) == 400, body["items"])
+            check("  and the note gives both figures", "400.00" in (pv.get("note") or "") and "0.00" in pv["note"], pv.get("note"))
+            filed_on("2026-12-01T10:00:00")
+            pv, body = preview(manual["id"])
+            check("filed after the fix: the preview shows the bill's 0", sum(i["furtherTax"] for i in body["items"]) == 0, body["items"])
+            check("  and the note only says it is filed", "already filed" in (pv.get("note") or "") and "4%" not in pv["note"], pv.get("note"))
+            q = f"UPDATE Invoices SET FbrStatus=NULL, FbrSubmittedAt=NULL WHERE Id={int(manual['id'])} AND CompanyId={int(cid)}"
+            subprocess.run(["sqlcmd", "-S", a.server, "-d", a.db, "-E", "-C", "-I", "-b", "-Q", q], capture_output=True)
+        else:
+            print("  (skipped the old-filing cases: pass --db)")
     finally:
         if a.keep:
             print(f"kept company {cid}")

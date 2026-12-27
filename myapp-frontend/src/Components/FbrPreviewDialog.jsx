@@ -5,7 +5,7 @@ import { formStyles, modalSizes } from "../theme";
 import FbrPayloadView from "./FbrPayloadView";
 
 /**
- * Read-only preview of the JSON we would POST to FBR for a bill.
+ * Read-only preview of the JSON Submit would POST to FBR for a bill.
  *
  * Calls GET /api/fbr/{invoiceId}/preview-payload, which:
  *   - Builds the same payload PostInvoiceAsync would build
@@ -23,6 +23,7 @@ export default function FbrPreviewDialog({ invoiceId, onClose }) {
   const [origLineCount, setOrigLineCount] = useState(0);
   const [itemCount, setItemCount] = useState(0);
   const [url, setUrl] = useState("");
+  const [note, setNote] = useState("");
 
   useEffect(() => {
     if (!invoiceId) return;
@@ -43,6 +44,7 @@ export default function FbrPreviewDialog({ invoiceId, onClose }) {
         setOrigLineCount(data.preview?.originalLineCount ?? 0);
         setItemCount(data.preview?.itemCount ?? 0);
         setUrl(data.preview?.url ?? "");
+        setNote(data.preview?.note ?? "");
       } catch (e) {
         if (cancelled) return;
         setError(e.response?.data?.errorMessage || e.message || "Failed to load preview");
@@ -91,6 +93,7 @@ export default function FbrPreviewDialog({ invoiceId, onClose }) {
               itemCount={itemCount}
               originalLineCount={origLineCount}
               url={url}
+              note={note}
             />
           )}
         </div>

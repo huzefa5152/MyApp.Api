@@ -903,16 +903,42 @@ namespace MyApp.Api.Services.Implementations
             => await PostInvoiceAsync(invoiceId, isSubmit: false, scenarioId, dryRun: false);
 
         /// <summary>
-        /// Build the exact JSON we would POST to FBR's validate endpoint —
-        /// without actually sending. Lets operators sanity-check the
-        /// grouped items / values before clicking the real button.
-        /// Returns the same structure as a normal validate, but populates
-        /// `Preview` with the JSON and skips both the HTTP call and any
-        /// FBR-status mutations on the bill. Pre-validate still runs so
-        /// missing fields are caught before the build even starts.
+        /// Build the exact JSON Submit would POST to FBR, without sending it:
+        /// the same catalog refresh, grouping and tax arithmetic, so what the
+        /// operator reads here is what FBR gets. Nothing is saved — the refresh
+        /// is applied to copies of the lines — and the pre-flight is skipped,
+        /// so an incomplete bill can still be looked at.
         /// </summary>
         public async Task<FbrSubmissionResult> PreviewInvoicePayloadAsync(int invoiceId, string? scenarioId = null)
             => await PostInvoiceAsync(invoiceId, isSubmit: false, scenarioId, dryRun: true);
+
+        /// <summary>
+        /// An untracked copy of a line, overlay included, for the preview to
+        /// refresh from the catalog without any risk of it being saved.
+        /// </summary>
+        private InvoiceItem CopyLine(InvoiceItem line)
+        {
+            var copy = (InvoiceItem)_db.Entry(line).CurrentValues.ToObject();
+            copy.Adjustment = line.Adjustment;
+            return copy;
+        }
+
+        /// <summary>
+        /// What the reader must know when the previewed bill is already filed:
+        /// it is rebuilt from today's records, not read back from FBR. Null for
+        /// a bill still to be sent, where the payload simply is what will go.
+        /// </summary>
+        private static string? PreviewNote(Invoice invoice, bool isFiled, decimal furtherTaxFiled)
+        {
+            if (!isFiled) return null;
+            if (invoice.FbrFiledManually)
+                return "This invoice was filed by hand on FBR's portal. Nothing was sent from here; this is what would have been sent.";
+            var note = "This invoice is already filed. This is rebuilt from the invoice as it is now; FBR Monitor keeps the request that was sent.";
+            if (furtherTaxFiled != invoice.FurtherTaxAmount)
+                note += $" FBR was sent further tax of {furtherTaxFiled:N2}, while the invoice carries {invoice.FurtherTaxAmount:N2}: "
+                    + "until 19 November 2026 an unregistered buyer was filed at 4% whatever the invoice said.";
+            return note;
+        }
 
         private async Task<FbrSubmissionResult> PostInvoiceAsync(int invoiceId, bool isSubmit, string? scenarioId, bool dryRun)
         {
@@ -1049,9 +1075,12 @@ namespace MyApp.Api.Services.Implementations
             //     (HSCode / UOM / FbrUOMId / SaleType) plus the display
             //     ItemTypeName. Quantity / unit price / SRO references
             //     stay as the operator entered them.
-            //   • Skipped for dry-run preview — preview is read-only.
-            if (!dryRun
-                && !string.Equals(invoice.FbrStatus, FbrSubmissionStatus.Submitted, StringComparison.OrdinalIgnoreCase))
+            //   • The preview applies it too, on copies that are never saved.
+            //     It used to skip it, and so could show a sale type, unit or
+            //     HS code that Submit then replaced (2026-12-27).
+            var isFiled = string.Equals(invoice.FbrStatus, FbrSubmissionStatus.Submitted, StringComparison.OrdinalIgnoreCase);
+            var lines = dryRun ? invoice.Items.Select(CopyLine).ToList() : invoice.Items.ToList();
+            if (!isFiled)
             {
                 var typeIds = invoice.Items
                     .Where(ii => ii.ItemTypeId.HasValue)
@@ -1065,7 +1094,7 @@ namespace MyApp.Api.Services.Implementations
                         .ToDictionaryAsync(t => t.Id);
 
                     bool anyChanged = false;
-                    foreach (var line in invoice.Items)
+                    foreach (var line in lines)
                     {
                         if (!line.ItemTypeId.HasValue) continue;
                         if (!liveTypes.TryGetValue(line.ItemTypeId.Value, out var t)) continue;
@@ -1096,7 +1125,7 @@ namespace MyApp.Api.Services.Implementations
                         if (line.ItemTypeName != t.Name) { line.ItemTypeName = t.Name; anyChanged = true; }
                     }
 
-                    if (anyChanged)
+                    if (anyChanged && !dryRun)
                         await _db.SaveChangesAsync();
                 }
             }
@@ -1229,8 +1258,7 @@ namespace MyApp.Api.Services.Implementations
             // projected into an "effective" copy — NULL overlay fields
             // fall back to the underlying InvoiceItem. The printed bill
             // is NEVER touched; only this in-memory view is.
-            var effectiveItems = invoice.Items
-
+            var effectiveItems = lines
                 .Select(ii => ApplyAdjustmentOverlay(ii, company.InventoryOverlayEnabled)).ToList();
 
             // ── Item-Type grouping (mirrors the Tax Invoice print) ───────────
@@ -1329,6 +1357,12 @@ namespace MyApp.Api.Services.Implementations
             // before it made the one that matters.
             var rateDescBySaleType = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+            // A bill filed before the 2026-11-19 fix reached FBR with the
+            // statutory 4% whatever its own rate said. Its preview states what
+            // was filed; everything sent now follows the bill.
+            var filedUnderOldRule = dryRun && isFiled && !invoice.FbrFiledManually
+                && FbrLineTax.FiledUnderStatutoryRule(invoice.FbrSubmittedAt);
+
             foreach (var item in fbrItems)
             {
                 var uomDesc = await ResolveUomDesc(company, item.FbrUOMId, item.UOM, item.HSCode);
@@ -1353,7 +1387,7 @@ namespace MyApp.Api.Services.Implementations
 
                 var (salesTax, furtherTax, retailPrice) =
                     MyApp.Api.Helpers.FbrLineTax.Compute(item, invoice.GSTRate, buyerRegType, fbrRequest.ScenarioId,
-                        invoice.FurtherTaxRate, rateDesc, followDocumentFurtherTax: true);
+                        invoice.FurtherTaxRate, rateDesc, followDocumentFurtherTax: !filedUnderOldRule);
 
                 // FBR rule [0077]: "Valid SRO/Schedule No. is mandatory where rate
                 // is not 18%." Prefer the operator-set value on the item; fall
@@ -1438,7 +1472,8 @@ namespace MyApp.Api.Services.Implementations
                     Preview = new FbrPayloadPreview
                     {
                         Json = json,
-                        Url = url,
+                        Url = GetSubmitUrl(company),
+                        Note = PreviewNote(invoice, isFiled, fbrRequest.Items.Sum(i => i.FurtherTax)),
                         ItemCount = fbrRequest.Items.Count,
                         OriginalLineCount = invoice.Items.Count,
                     }

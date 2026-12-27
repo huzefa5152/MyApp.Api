@@ -135,12 +135,9 @@ namespace MyApp.Api.Controllers
         }
 
         /// <summary>
-        /// Dry-run preview: build the exact JSON we would POST to FBR's
-        /// validate endpoint, but don't send anything. Returns the JSON in
-        /// the result's Preview field so operators can sanity-check the
-        /// grouped items, descriptions, and totals before clicking the
-        /// real Validate / Submit button. Pre-validate still runs so
-        /// missing fields are caught early.
+        /// Dry-run preview: the exact JSON Submit would POST to FBR, in the
+        /// result's Preview field, with nothing sent and nothing saved. The
+        /// pre-flight is skipped, so an incomplete bill can be looked at too.
         /// </summary>
         [HttpGet("{invoiceId}/preview-payload")]
         [HasPermission("invoices.fbr.preview")]

@@ -1045,10 +1045,19 @@ up is the easiest way to corrupt this ledger, so:
   - The old fallback survives ONLY to restate filings made before the fix
     (`FbrLineTax.FiledUnderStatutoryRule`, used by the accounting Sales Detail),
     because FBR's record of those did not change when the code did.
+  - 0% for an unregistered buyer is the operator's own choice, never an anomaly
+    to flag or correct (maintainer, 2026-12-27).
+  - **The preview is the submission** (2026-12-27): `PostInvoiceAsync(dryRun)`
+    runs the same catalog / scenario refresh as Validate and Submit, on COPIES of
+    the lines (`CopyLine`) that are never saved. It used to skip the refresh and
+    show a sale type Submit then replaced. A filed bill carries a `Note`, and one
+    filed before 2026-11-19 shows the 4% really sent (`FiledUnderStatutoryRule`).
+    A new step that changes the payload must not sit behind `!dryRun`.
   - The totals panel shows `Further Tax (0%)` for an unregistered buyer charged
     none, and the submit confirmations say what further tax is being filed.
   - Suites: `python scripts/test_fbr_further_tax_follows_bill.py --base <url>`
-    (37 checks: create, edit both ways, multi-line rounding, the report),
+    (50 checks with `--db`, 46 without: create, edit both ways, multi-line
+    rounding, the report, preview = submission, filed bills),
     `cd scripts/fbr_line_tax_harness && dotnet run -c Release` (27, offline),
     `node scripts/test_bill_entry.mjs` (28), and the further-tax block of
     `scripts/test_mcp_writes.py`.
