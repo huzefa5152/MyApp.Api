@@ -9,11 +9,9 @@ import { paginateInvoice } from "./paginateInvoice";
 export function withPrintCss(html) {
   if (/@page/i.test(html)) return html;
   const printCss =
-    "<style>@media print{@page{size:A4;margin:12mm;}thead{display:table-header-group;}"
-    + "tr,.no-break{page-break-inside:avoid;}}</style>";
-  return /<\/head>/i.test(html)
-    ? html.replace(/<\/head>/i, printCss + "</head>")
-    : printCss + html;
+    "<style>@media print{@page{size:A4;margin:12mm;}thead{display:table-header-group;}" +
+    "tr,.no-break{page-break-inside:avoid;}}</style>";
+  return /<\/head>/i.test(html) ? html.replace(/<\/head>/i, printCss + "</head>") : printCss + html;
 }
 
 /**
@@ -45,8 +43,12 @@ export function writeAndPrint(w, html, { timeoutMs = 5000 } = {}) {
 
   const triggerPrint = async () => {
     if (w.closed) return;
-    try { await paginateInvoice(w.document); }
-    catch (error) { w.alert(error.message); return; }
+    try {
+      await paginateInvoice(w.document);
+    } catch (error) {
+      w.alert(error.message);
+      return;
+    }
     if (w.closed) return;
     w.focus();
     w.onafterprint = () => w.close();
