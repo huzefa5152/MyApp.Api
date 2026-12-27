@@ -23,8 +23,24 @@ and is **retired**: it gets no work, no ports and no pushes.
 | `feat/importer-ledger-receipts` | Production #3 (`deploy-importer.yml`) | `MyApp_Importer_Local` |
 | `TraderFbrInvoicingSystem` | Production #4 (`deploy-trader.yml`) | `MyApp_Trader_Local` |
 
-**These are the only valid branches.** A short-lived working branch is
-fine; delete it when the work lands. Never delete a branch with unique commits.
+**One worktree per line, and work only there** (maintainer, 2026-12-27). The
+three folders sit side by side, each always on its own branch:
+
+| Work about | Folder | Branch |
+|---|---|---|
+| Importer | `MyApp.Api` | `feat/importer-ledger-receipts` |
+| Trader | `MyApp.Api-trader` | `TraderFbrInvoicingSystem` |
+| Customize | `MyApp.Api-customize` | `customize-solution-for-other` |
+
+- Decide which line the request is about, go to that folder, and read the
+  `CLAUDE.md` there: the three differ. If the line is not clear, ask.
+- Commit on the line's own branch. **Never create a worktree or a branch, and
+  never switch a folder to another branch, without asking first.** That includes
+  isolated-worktree sessions and agents.
+- Another session may be working in the same folder. Look at `git status` first,
+  leave changes that are not yours alone, and commit explicit paths only.
+
+**These are the only valid branches.** Never delete a branch with unique commits.
 
 **Never merge one production line into another.** They have deliberately
 diverged (site shape, dozens of migrations). A change asked for on one branch
@@ -646,7 +662,7 @@ original author is honest provenance for a transplanted commit.
 
 ### Everything else
 
-- Branch from the production line you are changing (`origin/<line>`): `fix/...` or `feat/...`
+- Work on the production line's own branch, in its own worktree (see Environments); no new branch or worktree without asking
 - Imperative commit subjects ("Fix dashboard duplicates", not "Fixed" / "This fixes")
 - Commit-per-phase for large changes
 - **Never** include `Co-Authored-By: Claude …` or any AI-attribution footer — global rule from user memory
