@@ -290,10 +290,10 @@ export default function ChallanTable({
         )}
         {onEditDelivery && canEditBilledDelivery(c, has) && (
           <button
-            data-label="Edit delivery & update bill"
+            data-label="Edit delivery, PO & bill"
             data-primary
             style={{ ...btnStyles.edit, minHeight: "var(--k-btn-h)" }}
-            title="Edit delivery & update bill"
+            title="Edit delivery, PO & bill"
             onClick={() => onEditDelivery(c)}
           >
             <MdEdit size={14} />

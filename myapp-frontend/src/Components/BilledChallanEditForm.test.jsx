@@ -160,3 +160,18 @@ it("shows soft stock warnings after a successful save", async () => {
   await screen.findByText("Challan and bill saved");
   expect(screen.getByRole("alert").textContent).toContain("on-hand is -1");
 });
+it("saves a PO that arrived after billing, on its own", async () => {
+  render(<BilledChallanEditForm challan={challan} />);
+  await screen.findByLabelText("Quantity");
+  expect(screen.getByLabelText("PO Date").disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText(/PO Number/), { target: { value: " 4700128550 " } });
+  fireEvent.change(screen.getByLabelText("PO Date"), { target: { value: "2026-12-23" } });
+  fireEvent.click(screen.getByText("Review changes"));
+  expect(screen.getByText(/None → 4700128550 \(2026-12-23\)/)).toBeTruthy();
+  fireEvent.click(screen.getByText("Save challan & update bill"));
+  await screen.findByText("Challan and bill saved");
+  expect(updateBilledChallanEdit.mock.calls[0][1]).toMatchObject({
+    poNumber: "4700128550",
+    poDate: "2026-12-23",
+  });
+});

@@ -583,6 +583,11 @@ namespace MyApp.Api.Services.Implementations
             challan.Version = dto.Version;
             challan.BillEditVersion = dto.BillVersion;
             challan.Items = dto.Items;
+            if (dto.PoNumber != null)
+            {
+                challan.PoNumber = dto.PoNumber.Trim();
+                challan.PoDate = dto.PoDate?.Date;
+            }
             var result = await UpdateChallanAsync(challanId, challan);
             if (result != null)
             {
@@ -1095,8 +1100,15 @@ namespace MyApp.Api.Services.Implementations
                 // PO: empty/whitespace = operator wants to clear the PO (→ No PO status)
                 var poNumber = (dto.PoNumber ?? "").Trim();
                 var hasPo = !string.IsNullOrWhiteSpace(poNumber);
+                var poDate = hasPo ? dto.PoDate : null;
+                var poChanged = poNumber != (dc.PoNumber ?? "").Trim() || poDate != dc.PoDate;
                 dc.PoNumber = poNumber;
-                dc.PoDate = hasPo ? dto.PoDate : null;
+                dc.PoDate = poDate;
+                if (poChanged && dc.Invoice != null)
+                {
+                    await _context.Entry(dc.Invoice).Collection(i => i.DeliveryChallans).LoadAsync();
+                    BillPo.Sync(dc.Invoice);
+                }
 
                 // Indent No is independent of PO — operators may set/clear it
                 // even when there's no PO (e.g. internal indents that pre-date

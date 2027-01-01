@@ -36,7 +36,7 @@ for (const Component of [ChallanList, ChallanTable]) {
     const more = screen.queryByRole("button", { name: "More actions" });
     if (more) fireEvent.click(more);
     fireEvent.click(
-      screen.getByRole(more ? "menuitem" : "button", { name: "Edit delivery & update bill" }),
+      screen.getByRole(more ? "menuitem" : "button", { name: "Edit delivery, PO & bill" }),
     );
     expect(edit).toHaveBeenCalledWith(row);
   });
@@ -51,7 +51,7 @@ for (const Component of [ChallanList, ChallanTable]) {
         </PermissionsContext.Provider>
       </MemoryRouter>,
     );
-    expect(screen.queryByRole("button", { name: "Edit delivery & update bill" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit delivery, PO & bill" })).toBeNull();
     view.unmount();
     permissions.delete("bills.manage.update");
     render(
@@ -61,6 +61,6 @@ for (const Component of [ChallanList, ChallanTable]) {
         </PermissionsContext.Provider>
       </MemoryRouter>,
     );
-    expect(screen.queryByRole("button", { name: "Edit delivery & update bill" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit delivery, PO & bill" })).toBeNull();
   });
 }

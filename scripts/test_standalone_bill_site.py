@@ -8,8 +8,8 @@ has no challan, so it keeps its own, set on the bill form and changed on Edit:
      (Bill and Sales Tax Invoice) show the site
   2. editing changes site, PO number and PO date; leaving them out of the edit
      leaves them alone; a blank PO number clears the PO date with it
-  3. a bill billed from a challan takes the challan's site, and refuses a site or
-     PO of its own
+  3. a bill billed from a challan takes the challan's site, and refuses a site
+     of its own; its PO is scripts/test_po_after_billing.py
   4. a new site typed on a standalone bill joins the customer's site list (create
      and edit), a known one is not added twice, and a user who may not edit
      customers keeps the site on the bill but leaves the customer alone
@@ -119,8 +119,6 @@ def main() -> int:
                 check("the bill shows the challan's site", got.get("site") == "Plant F-319", f"{got.get('site')!r}")
                 st, out = edit(got, site="Head Office")
                 check("a site of its own is refused", st == 400 and "challan" in b.err_text(out).lower(), f"{st} {out}")
-                st, out = edit(got, poNumber="PO-X")
-                check("a PO of its own is refused", st == 400 and "challan" in b.err_text(out).lower(), f"{st} {out}")
 
         print("\n=== 4. A new site joins the customer's sites ===")
 

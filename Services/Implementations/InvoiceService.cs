@@ -461,7 +461,8 @@ namespace MyApp.Api.Services.Implementations
                     .Select(dc => dc.PoNumber)
                     .Where(s => !string.IsNullOrWhiteSpace(s))
                     .Distinct()),
-                PoDate = inv.PoDate,
+                PoDate = inv.PoDate ?? inv.DeliveryChallans.Select(dc => dc.PoDate).FirstOrDefault(d => d.HasValue),
+                PoVariesByChallan = BillPo.Varies(inv),
                 IndentNo = string.Join("; ", inv.DeliveryChallans
                 .Select(dc => dc.IndentNo)
                 .Where(s => !string.IsNullOrWhiteSpace(s))
@@ -1800,10 +1801,18 @@ namespace MyApp.Api.Services.Implementations
                 }
                 if (dto.PoNumber != null)
                 {
-                    if (invoice.DeliveryChallans.Count > 0 && (!string.IsNullOrWhiteSpace(dto.PoNumber) || dto.PoDate.HasValue))
-                        throw new InvalidOperationException("This bill takes its PO from its delivery challans. Change the PO on the challan.");
-                    invoice.PoNumber = string.IsNullOrWhiteSpace(dto.PoNumber) ? null : dto.PoNumber.Trim();
-                    invoice.PoDate = invoice.PoNumber == null ? null : dto.PoDate?.Date;
+                    if (invoice.DeliveryChallans.Count == 0)
+                    {
+                        invoice.PoNumber = string.IsNullOrWhiteSpace(dto.PoNumber) ? null : dto.PoNumber.Trim();
+                        invoice.PoDate = invoice.PoNumber == null ? null : dto.PoDate?.Date;
+                    }
+                    else
+                    {
+                        // One PO from here would overwrite the others.
+                        if (BillPo.Varies(invoice))
+                            throw new InvalidOperationException("This bill's delivery challans have different POs. Change the PO on each challan.");
+                        BillPo.SetOnAll(invoice, dto.PoNumber, dto.PoDate);
+                    }
                 }
                 invoice.Notes = string.IsNullOrWhiteSpace(dto.Notes) ? null : dto.Notes.Trim();
                 invoice.DocumentType = dto.DocumentType ?? invoice.DocumentType;

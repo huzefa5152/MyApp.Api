@@ -23,6 +23,8 @@ export default function BilledChallanEditForm({ challan, onClose, onSaved, onOpe
   const permitted = has("challans.manage.update") && has("bills.manage.update");
   const [snapshot, setSnapshot] = useState(null);
   const [items, setItems] = useState([]);
+  const [poNumber, setPoNumber] = useState("");
+  const [poDate, setPoDate] = useState("");
   const [units, setUnits] = useState([]);
   const [error, setError] = useState("");
   const errorRef = useScrollToError(error);
@@ -37,6 +39,8 @@ export default function BilledChallanEditForm({ challan, onClose, onSaved, onOpe
         .then(({ data }) => {
           if (!active) return;
           setSnapshot(data);
+          setPoNumber(data.challan.poNumber || "");
+          setPoDate(data.challan.poDate?.slice(0, 10) || "");
           setItems(
             data.challan.items.map((i) => ({
               ...i,
@@ -78,9 +82,17 @@ export default function BilledChallanEditForm({ challan, onClose, onSaved, onOpe
           : "Unchanged",
     };
   });
+  const oldPo = snapshot?.challan.poNumber || "";
+  const oldPoDate = snapshot?.challan.poDate?.slice(0, 10) || "";
+  const po = poNumber.trim();
+  const newPoDate = po ? poDate : "";
+  const poChanged = !!snapshot && (po !== oldPo.trim() || newPoDate !== oldPoDate);
   const changed =
     !!impact &&
-    (impact.added > 0 || impact.removed > 0 || changes.some((i) => i.label === "Changed"));
+    (poChanged ||
+      impact.added > 0 ||
+      impact.removed > 0 ||
+      changes.some((i) => i.label === "Changed"));
   async function submit(event) {
     event.preventDefault();
     if (!impact?.valid || saving || paidConflict || !changed) {
@@ -100,6 +112,7 @@ export default function BilledChallanEditForm({ challan, onClose, onSaved, onOpe
       const { data } = await updateBilledChallanEdit(challan.id, {
         version: snapshot.challan.version,
         billVersion: snapshot.billVersion,
+        ...(poChanged ? { poNumber: po, poDate: newPoDate || null } : {}),
         items: items.map((i) => ({
           id: i.id || 0,
           itemTypeId: i.itemTypeId || null,
@@ -201,18 +214,61 @@ export default function BilledChallanEditForm({ challan, onClose, onSaved, onOpe
                   </p>
                 )}
                 {!review ? (
-                  <LineItemsEditor
-                    companyId={challan.companyId}
-                    items={items}
-                    onItemsChange={setItems}
-                    makeBlankItem={blank}
-                    units={units}
-                    showUnitPrice
-                    itemsLabel="Delivery items and bill rates"
-                  />
+                  <>
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "repeat(auto-fit, minmax(min(200px, 100%), 1fr))",
+                        gap: "0 1rem",
+                      }}
+                    >
+                      <div style={{ ...formStyles.formGroup, minWidth: 0 }}>
+                        <label htmlFor="billed-po-number" style={formStyles.label}>
+                          PO Number (optional)
+                        </label>
+                        <input
+                          id="billed-po-number"
+                          type="text"
+                          maxLength={100}
+                          value={poNumber}
+                          onChange={(e) => setPoNumber(e.target.value)}
+                          style={{ ...formStyles.input, width: "100%", boxSizing: "border-box" }}
+                        />
+                      </div>
+                      <div style={{ ...formStyles.formGroup, minWidth: 0 }}>
+                        <label htmlFor="billed-po-date" style={formStyles.label}>
+                          PO Date
+                        </label>
+                        <input
+                          id="billed-po-date"
+                          type="date"
+                          value={poDate}
+                          onChange={(e) => setPoDate(e.target.value)}
+                          disabled={!po}
+                          style={{ ...formStyles.input, width: "100%", boxSizing: "border-box" }}
+                        />
+                      </div>
+                    </div>
+                    <LineItemsEditor
+                      companyId={challan.companyId}
+                      items={items}
+                      onItemsChange={setItems}
+                      makeBlankItem={blank}
+                      units={units}
+                      showUnitPrice
+                      itemsLabel="Delivery items and bill rates"
+                    />
+                  </>
                 ) : (
                   <>
                     <h3>Review delivery changes</h3>
+                    {poChanged && (
+                      <p style={{ overflowWrap: "anywhere" }}>
+                        <strong>PO</strong> · {oldPo || "None"}
+                        {oldPoDate && ` (${oldPoDate})`} → {po || "None"}
+                        {newPoDate && ` (${newPoDate})`}
+                      </p>
+                    )}
                     <p>
                       {impact.added} added · {impact.removed} removed ·{" "}
                       {changes.filter((i) => i.label === "Changed").length} changed

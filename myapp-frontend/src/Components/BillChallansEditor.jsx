@@ -332,7 +332,7 @@ export default function BillChallansEditor({
                     })
                   }
                 >
-                  Edit delivery & update bill
+                  Edit delivery, PO & bill
                 </button>
               )}
               {selected.has(c.id) && linked.has(c.id) && !c.items.some((i) => onBill.has(i.id)) && (

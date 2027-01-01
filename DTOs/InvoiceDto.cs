@@ -205,8 +205,10 @@ namespace MyApp.Api.DTOs
         // exist across the linked challans (rare in practice — most
         // bills cover one challan).
         public string? PoNumber { get; set; }
-        /// <summary>PO date for a standalone bill (stored on the invoice). Null when derived from challans.</summary>
+        /// <summary>The bill's own PO date, else its challans'.</summary>
         public DateTime? PoDate { get; set; }
+        /// <summary>The linked challans carry different POs, so each is changed on its challan.</summary>
+        public bool PoVariesByChallan { get; set; }
         public string? IndentNo { get; set; }
         public string? Site { get; set; }
     }
@@ -620,9 +622,10 @@ namespace MyApp.Api.DTOs
         [System.ComponentModel.DataAnnotations.MaxLength(200)]
         public string? Site { get; set; }
         /// <summary>
-        /// Standalone bills only (a challan-linked bill takes its PO from its
-        /// challans). Null leaves PO number AND date as they are; any other value,
-        /// blank included, sets both, so the form sends the pair together.
+        /// Null leaves PO number AND date as they are; any other value, blank
+        /// included, sets both, so the form sends the pair together. On a bill made
+        /// from challans it is saved on every one of them; refused when they carry
+        /// different POs.
         /// </summary>
         [System.ComponentModel.DataAnnotations.MaxLength(100)]
         public string? PoNumber { get; set; }

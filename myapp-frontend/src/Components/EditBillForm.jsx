@@ -256,8 +256,8 @@ function CommercialBillEditor({
   const [billNumberOk, setBillNumberOk] = useState(true);
   const [paymentTerms, setPaymentTerms] = useState("");
   const [manualChallanNumber, setManualChallanNumber] = useState("");
-  // A standalone bill keeps its own PO and site; a challan-linked one takes
-  // them from its challans and does not send these.
+  // A standalone bill keeps its own PO and site. A challan-linked one takes its
+  // site from its challans, and a PO changed here is saved on every one of them.
   const [poNumber, setPoNumber] = useState("");
   const [poDate, setPoDate] = useState("");
   const [site, setSite] = useState("");
@@ -422,8 +422,8 @@ function CommercialBillEditor({
         setPaymentTerms(pt);
         setManualChallanNumber(data.manualChallanNumber || "");
         const standalone = !(data.challanNumbers && data.challanNumbers.length > 0);
-        setPoNumber(standalone ? data.poNumber || "" : "");
-        setPoDate(standalone && data.poDate ? toLocalYmd(data.poDate) : "");
+        setPoNumber(data.poVariesByChallan ? "" : data.poNumber || "");
+        setPoDate(!data.poVariesByChallan && data.poDate ? toLocalYmd(data.poDate) : "");
         setSite(standalone ? data.site || "" : "");
         setNotes(data.notes || "");
         setFreightCharges(data.freightCharges ?? 0);
@@ -1460,6 +1460,12 @@ function CommercialBillEditor({
   // backend rejects the change and we lock it client-side.
   const isChallanLinked = !!(invoice?.challanNumbers && invoice.challanNumbers.length > 0);
   const lockClient = lockNonItemType || isChallanLinked;
+  const savedPoDate = invoice?.poDate ? toLocalYmd(invoice.poDate) : "";
+  const linkedPoChanged =
+    isChallanLinked &&
+    !invoice.poVariesByChallan &&
+    (poNumber.trim() !== (invoice.poNumber || "").trim() ||
+      (poNumber.trim() ? poDate : "") !== savedPoDate);
   // Renumbering is gated TIGHTER than editing. A bill whose submit is in
   // flight ("Submitting"), whose outcome is unknown ("Uncertain"), or that FBR
   // accepted (an IRN, or "Submitted") was filed under its current number, so
@@ -1683,12 +1689,9 @@ function CommercialBillEditor({
           groupTaxInvoiceByItemType: invoice.groupTaxInvoiceByItemType,
           paymentTerms: ptToSave,
           manualChallanNumber: isChallanLinked ? undefined : manualChallanNumber.trim(),
-          ...(billsMode && !isChallanLinked
-            ? {
-                site: site.trim(),
-                poNumber: poNumber.trim(),
-                poDate: poNumber.trim() && poDate ? poDate : null,
-              }
+          ...(billsMode && !isChallanLinked ? { site: site.trim() } : {}),
+          ...(billsMode && (!isChallanLinked || linkedPoChanged)
+            ? { poNumber: poNumber.trim(), poDate: poNumber.trim() && poDate ? poDate : null }
             : {}),
           notes: notes.trim() || null,
           ...(billsMode ? { freightCharges: Number(freightCharges || 0) } : {}),
@@ -3169,9 +3172,16 @@ function CommercialBillEditor({
                   </div>
                 )}
 
-                {billsMode && !isChallanLinked && (
+                {billsMode && invoice?.poVariesByChallan && (
+                  <p style={{ margin: "1rem 0", color: "var(--k-muted)" }}>
+                    <b>PO:</b> {invoice.poNumber}. The challans on this bill do not all have the
+                    same PO. Change it on each challan: Challans → Edit delivery, PO & bill.
+                  </p>
+                )}
+                {billsMode && !invoice?.poVariesByChallan && (
                   <div
                     style={{
+                      marginTop: "1rem",
                       display: "grid",
                       gridTemplateColumns: "repeat(auto-fit, minmax(min(200px, 100%), 1fr))",
                       gap: "0 1rem",
@@ -3199,18 +3209,22 @@ function CommercialBillEditor({
                         style={{ ...formStyles.input, width: "100%", boxSizing: "border-box" }}
                       />
                     </div>
-                    <SiteField
-                      value={site}
-                      onChange={setSite}
-                      clientSites={clients.find((c) => String(c.id) === String(clientId))?.site}
-                      readOnly={lockNonItemType || !invoice?.isEditable}
-                      label="Site / Department"
-                    />
-                    <ManualChallanNumberField
-                      value={manualChallanNumber}
-                      onChange={setManualChallanNumber}
-                      readOnly={lockNonItemType || !invoice?.isEditable}
-                    />
+                    {!isChallanLinked && (
+                      <>
+                        <SiteField
+                          value={site}
+                          onChange={setSite}
+                          clientSites={clients.find((c) => String(c.id) === String(clientId))?.site}
+                          readOnly={lockNonItemType || !invoice?.isEditable}
+                          label="Site / Department"
+                        />
+                        <ManualChallanNumberField
+                          value={manualChallanNumber}
+                          onChange={setManualChallanNumber}
+                          readOnly={lockNonItemType || !invoice?.isEditable}
+                        />
+                      </>
+                    )}
                   </div>
                 )}
                 {billsMode && (

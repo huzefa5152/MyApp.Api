@@ -28,9 +28,9 @@ it("keeps View and Print visible and puts billed edits and PDF in More", () => {
   );
   expect(screen.getByRole("button", { name: "View", exact: true })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Print", exact: true })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Edit delivery & update bill" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Edit delivery, PO & bill" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "More actions" }));
-  fireEvent.click(screen.getByRole("menuitem", { name: "Edit delivery & update bill" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Edit delivery, PO & bill" }));
   expect(edit).toHaveBeenCalledWith(row);
   expect(screen.queryByRole("menu")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "More actions" }));
@@ -51,5 +51,5 @@ it("does not expose delivery editing after FBR submission", () => {
   );
   const more = screen.queryByRole("button", { name: "More actions" });
   if (more) fireEvent.click(more);
-  expect(screen.queryByRole("menuitem", { name: "Edit delivery & update bill" })).toBeNull();
+  expect(screen.queryByRole("menuitem", { name: "Edit delivery, PO & bill" })).toBeNull();
 });

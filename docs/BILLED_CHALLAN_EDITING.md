@@ -1,10 +1,17 @@
 # Editing a billed delivery in Trader
 
-For an unsubmitted bill, open **Edit delivery & update bill** from its challan
+For an unsubmitted bill, open **Edit delivery, PO & bill** from its challan
 or from **Bills → Edit → Manage challans**. Supplier & cost remains separate.
 The delivery editor keeps existing bill rates, accepts explicit rates for new
 items (including zero), and shows an estimated whole-bill impact before save.
 The linked customer and bill header are preserved.
+
+The PO number and date can be changed here on their own, for a PO that arrives
+after billing. **Edit Bill** takes them too and saves them on every challan of the
+bill; it refuses one PO for all when the challans carry different ones. The
+challans hold the PO. A bill whose PO was typed while billing has its own copy,
+kept in step by `Helpers/BillPo.cs`. Leaving the PO out of either request leaves
+it as it is. Covered by `scripts/test_po_after_billing.py --base <url>`.
 
 `GET /api/deliverychallans/{id}/bill-edit` loads the current delivery, bill and
 versions. `PUT` on the same route accepts both versions and priced delivery

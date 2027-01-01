@@ -373,7 +373,7 @@ export default function ChallanList({
                       style={styles.editBtn}
                       onClick={() => onEditDelivery(c)}
                     >
-                      Edit delivery & update bill
+                      Edit delivery, PO & bill
                     </Button>
                   )}
                   {canDuplicate && onDuplicate && (

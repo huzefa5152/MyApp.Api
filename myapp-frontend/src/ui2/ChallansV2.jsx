@@ -150,7 +150,7 @@ export default function ChallansV2(p) {
     if (p.onEditDelivery && canEditBilledDelivery(c, has))
       list.push({
         key: "editDelivery",
-        label: "Edit delivery & update bill",
+        label: "Edit delivery, PO & bill",
         icon: MdEdit,
         onClick: () => p.onEditDelivery(c),
       });
